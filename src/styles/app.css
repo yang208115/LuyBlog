@@ -371,3 +371,114 @@ html[data-theme="dark"] .shiki,
 html[data-theme="dark"] .shiki span {
   color: var(--shiki-dark) !important;
 }
+
+/* Mermaid 图表容器 */
+.prose-article .mermaid-block {
+  margin: 1.5rem 0;
+  border-radius: 0.85rem;
+  border: 1px solid var(--code-border);
+  background-color: var(--surface);
+  overflow: hidden;
+}
+
+.prose-article .mermaid-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.48rem 0.9rem;
+  border-bottom: 1px solid var(--code-border);
+  background-color: var(--surface-subtle);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.prose-article .mermaid-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.prose-article .mermaid-toggle-btn {
+  padding: 0.18rem 0.55rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.prose-article .mermaid-toggle-btn:hover,
+.prose-article .mermaid-toggle-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.prose-article .mermaid-diagram {
+  padding: 1.25rem;
+  overflow-x: auto;
+  background-color: var(--surface);
+  line-height: 1.4;
+  overflow-wrap: normal;
+}
+
+.prose-article .mermaid-diagram[hidden],
+.prose-article .mermaid-source[hidden] {
+  display: none;
+}
+
+.prose-article .mermaid-diagram svg {
+  display: block;
+  margin: 0 auto;
+  max-width: none;
+  height: auto;
+}
+
+.prose-article .mermaid-diagram svg p {
+  margin: 0;
+}
+
+.prose-article .mermaid-diagram svg a {
+  text-decoration: none;
+}
+
+.prose-article .mermaid-source {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-size: 0.86rem;
+  line-height: 1.65;
+  background-color: var(--code-bg) !important;
+}
+
+.prose-article .mermaid-block pre.mermaid-source code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.prose-article .mermaid-status {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.prose-article .mermaid-error {
+  margin: 0;
+  padding: 0.75rem 0.95rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(225, 29, 72, 0.25);
+  background-color: rgba(225, 29, 72, 0.08);
+  color: #be123c;
+  font-size: 0.82rem;
+  font-family: var(--font-mono);
+}
+
+html[data-theme="dark"] .prose-article .mermaid-error {
+  color: #fda4af;
+}

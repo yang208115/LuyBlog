@@ -203,6 +203,93 @@ function createCopyableCodeBlock(langLabel: string, preElement: Element): Elemen
   };
 }
 
+function createMermaidBlock(codeText: string): Element {
+  return {
+    type: "element",
+    tagName: "div",
+    properties: {
+      className: ["mermaid-block"],
+      "data-mermaid-block": "true",
+    },
+    children: [
+      {
+        type: "element",
+        tagName: "div",
+        properties: { className: ["mermaid-block-header"] },
+        children: [
+          {
+            type: "element",
+            tagName: "span",
+            properties: { className: ["code-block-lang"] },
+            children: [{ type: "text", value: "mermaid" }],
+          },
+          {
+            type: "element",
+            tagName: "div",
+            properties: { className: ["mermaid-block-actions"] },
+            children: [
+              {
+                type: "element",
+                tagName: "button",
+                properties: {
+                  type: "button",
+                  className: ["mermaid-toggle-btn"],
+                  "data-mermaid-toggle": "true",
+                  "aria-pressed": "false",
+                },
+                children: [{ type: "text", value: "源码" }],
+              },
+              {
+                type: "element",
+                tagName: "button",
+                properties: {
+                  type: "button",
+                  className: ["code-copy-btn"],
+                  "aria-label": "复制代码",
+                },
+                children: [{ type: "text", value: "复制" }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "element",
+        tagName: "div",
+        properties: {
+          className: ["mermaid-diagram"],
+          "data-mermaid-diagram": "true",
+        },
+        children: [
+          {
+            type: "element",
+            tagName: "p",
+            properties: { className: ["mermaid-status"] },
+            children: [{ type: "text", value: "正在渲染图表…" }],
+          },
+        ],
+      },
+      {
+        type: "element",
+        tagName: "pre",
+        properties: {
+          className: ["shiki", "shiki-plain", "mermaid-source"],
+          "data-mermaid-source": "true",
+          hidden: true,
+        },
+        children: [
+          {
+            type: "element",
+            tagName: "code",
+            properties: {},
+            children: [{ type: "text", value: codeText }],
+          },
+        ],
+      },
+    ],
+  };
+}
+
 function walkAndTransform(
   parentChildren: ElementContent[],
   toc: TocItem[],
@@ -233,8 +320,14 @@ function walkAndTransform(
           : [];
         const langClass = classNames.find((c) => c.startsWith("language-"));
         const rawLang = langClass ? langClass.slice("language-".length) : "";
-        const normalizedLang = normalizeLanguage(rawLang);
         const codeText = hastToString(codeChild).replace(/\n$/, "");
+
+        if (rawLang.toLowerCase() === "mermaid") {
+          parentChildren[i] = createMermaidBlock(codeText);
+          continue;
+        }
+
+        const normalizedLang = normalizeLanguage(rawLang);
 
         let preElement: Element;
         if (normalizedLang === "text") {

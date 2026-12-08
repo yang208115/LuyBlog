@@ -65,4 +65,33 @@ describe("markdown rendering pipeline", () => {
       '<div style="width: 90%; background: #007bff; height: 8px; border-radius: 4px;"></div>',
     );
   });
+
+  it("renders mermaid and uppercase MERMAID blocks into dedicated mermaid containers", async () => {
+    const md = [
+      "```mermaid",
+      "flowchart LR",
+      '  Emb["embed_tokens (248320 x 2048 -> 4 streams)"] --> L1_PLE["Layer 1"]',
+      '  Attn -->|"2048-D write + injection_weights"| H_mid["Mid State"]',
+      "```",
+      "",
+      "```MERMAID",
+      "sequenceDiagram",
+      "  Alice->>Bob: Hello <script>alert(1)</script>",
+      "```",
+    ].join("\n");
+
+    const result = await renderMarkdown(md);
+    expect(result.html).toContain("mermaid-block");
+    expect(result.html).toContain('data-mermaid-block="true"');
+    expect(result.html).toContain('data-mermaid-diagram="true"');
+    expect(result.html).toContain('data-mermaid-source="true"');
+    expect(result.html).toContain('data-mermaid-toggle="true"');
+    expect(result.html).toContain("code-copy-btn");
+    expect(result.html).toContain("hidden");
+    expect(result.html).not.toContain('data-code-lang="mermaid"');
+    expect(result.html).not.toContain('data-code-lang="MERMAID"');
+    expect(result.html).not.toContain("<script>");
+    expect(result.html).toContain("-->");
+    expect(result.html).toContain('|"2048-D write + injection_weights"|');
+  });
 });
