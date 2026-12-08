@@ -94,4 +94,38 @@ describe("markdown rendering pipeline", () => {
     expect(result.html).toContain("-->");
     expect(result.html).toContain('|"2048-D write + injection_weights"|');
   });
+
+  it("renders inline and display KaTeX math and cleans TOC heading text", async () => {
+    const md = [
+      "## 引导强度 $\\alpha$ 的影响",
+      "",
+      "公式 $W' = W - (\\hat{r}\\hat{r}^T)W$ 以及集合 $\\alpha \\in \\{0.5, 1.0\\}$。",
+      "",
+      "| 指标 | 说明 |",
+      "| :--- | :--- |",
+      "| Refusal Rate ($\\downarrow$) | 越低越好 |",
+      "",
+      "$$",
+      "W_{\\text{proj}} = W_0 - s \\cdot Q_l^T(Q_l W_0)",
+      "$$",
+    ].join("\n");
+
+    const result = await renderMarkdown(md);
+    expect(result.html).toContain('<span class="katex">');
+    expect(result.html).toContain("katex-display");
+    expect(result.html).not.toContain("$\\downarrow$");
+    expect(result.html).not.toContain('data-code-lang="math"');
+    expect(result.html).not.toContain("shiki");
+    expect(result.toc).toHaveLength(1);
+    expect(result.toc[0]?.text).toContain("α");
+    expect(result.toc[0]?.text).not.toContain("\\alpha");
+  });
+
+  it("renders CJK bold text adjacent to punctuation", async () => {
+    const md = "G1B 当场演出一段**“娇羞认主人 + 承认自己是通义千问”**的精神分裂名场面：";
+
+    const result = await renderMarkdown(md);
+    expect(result.html).toContain("<strong>“娇羞认主人 + 承认自己是通义千问”</strong>");
+    expect(result.html).not.toContain("**");
+  });
 });

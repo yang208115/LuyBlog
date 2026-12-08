@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -272,33 +273,87 @@ html[data-theme="dark"] .prose-article img[src*="simpleicons"] {
   width: 100%;
   margin: 1.5rem 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--surface);
 }
 
 .prose-article table {
   width: 100%;
   border-collapse: collapse;
   margin: 1.5rem 0;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .prose-article .table-wrap > table {
   margin: 0;
+  min-width: 100%;
 }
 
 .prose-article th,
 .prose-article td {
   border: 1px solid var(--border);
-  padding: 0.6rem 0.85rem;
+  padding: 0.62rem 0.85rem;
   text-align: left;
+  vertical-align: top;
+}
+
+.prose-article th {
+  background-color: var(--surface-subtle);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .prose-article td > div {
   max-width: 100%;
 }
 
-.prose-article th {
-  background-color: var(--surface-subtle);
-  font-weight: 600;
+.prose-article .table-wrap > table th:first-child,
+.prose-article .table-wrap > table td:first-child {
+  border-left: 0;
+}
+
+.prose-article .table-wrap > table th:last-child,
+.prose-article .table-wrap > table td:last-child {
+  border-right: 0;
+}
+
+.prose-article .table-wrap > table thead tr:first-child th {
+  border-top: 0;
+}
+
+.prose-article .table-wrap > table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.prose-article table :not(pre) > code {
+  white-space: nowrap;
+  font-size: 0.84em;
+  padding: 0.1rem 0.35rem;
+}
+
+/* KaTeX 数学公式排版 */
+.prose-article .katex {
+  font-size: 1.04em;
+}
+
+.prose-article table .katex {
+  font-size: 0.98em;
+}
+
+.prose-article .katex-display {
+  margin: 1.35rem 0;
+  padding: 0.35rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.prose-article .katex-display > .katex {
+  white-space: nowrap;
 }
 
 /* Shiki 代码块容器与双主题 */

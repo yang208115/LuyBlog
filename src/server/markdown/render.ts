@@ -1,10 +1,13 @@
 import type { Element, ElementContent, Root } from "hast";
 import { toString as hastToString } from "hast-util-to-string";
+import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema, type Options as SanitizeOptions } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
+import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
@@ -122,7 +125,10 @@ export const markdownSanitizeSchema: SanitizeOptions = {
   attributes: {
     ...defaultSchema.attributes,
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "style", "className", "align"],
-    code: [...(defaultSchema.attributes?.code ?? []), ["className", /^language-[a-z0-9-]+$/i]],
+    code: [
+      ...(defaultSchema.attributes?.code ?? []),
+      ["className", /^language-[a-z0-9-]+$/i, "math-inline", "math-display"],
+    ],
     img: [...(defaultSchema.attributes?.img ?? []), "src", "alt", "width", "height", "title", "loading"],
     a: [...(defaultSchema.attributes?.a ?? []), "target", "rel"],
     video: [
@@ -157,6 +163,25 @@ export const markdownSanitizeSchema: SanitizeOptions = {
 
 function isElement(node: unknown): node is Element {
   return Boolean(node && typeof node === "object" && (node as Element).type === "element");
+}
+
+function hasClass(node: Element, targetClass: string): boolean {
+  const classNames = node.properties?.className;
+  return Array.isArray(classNames) && classNames.map(String).includes(targetClass);
+}
+
+function extractHeadingText(node: Element): string {
+  let result = "";
+  for (const child of node.children) {
+    if (child.type === "text") {
+      result += child.value;
+    } else if (isElement(child)) {
+      // 跳过 KaTeX 隐藏的 MathML 辅助节点，避免 TOC 文本重复
+      if (hasClass(child, "katex-mathml")) continue;
+      result += extractHeadingText(child);
+    }
+  }
+  return result;
 }
 
 function normalizeLanguage(rawLang: string | undefined): string {
@@ -301,7 +326,7 @@ function walkAndTransform(
 
     if (node.tagName === "h2" || node.tagName === "h3") {
       const id = typeof node.properties?.id === "string" ? node.properties.id : "";
-      const text = hastToString(node).trim();
+      const text = extractHeadingText(node).trim();
       if (id && text) {
         toc.push({
           id,
@@ -415,10 +440,13 @@ export async function renderMarkdown(markdown: string): Promise<RenderedMarkdown
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
+    .use(remarkCjkFriendly)
+    .use(remarkMath)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
     .use(rehypeSanitize, markdownSanitizeSchema)
     .use(rehypeSlug)
+    .use(rehypeKatex, { strict: false, throwOnError: false })
     .use(() => (tree: Root) => {
       walkAndTransform(tree.children as ElementContent[], toc, highlighter);
     })
