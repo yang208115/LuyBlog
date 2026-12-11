@@ -2,13 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { Card, EmptyState } from "@/components/ui/Primitives";
 import { getProjectsFn } from "@/server/functions/public";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
 import type { PublicProjectDto } from "@/shared/types";
 
 export const Route = createFileRoute("/_public/projects")({
   loader: () => getProjectsFn(),
-  head: () => ({
-    meta: [{ title: "项目 - 运阳的小窝" }],
-  }),
+  head: ({ matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    return buildSeoHead({
+      title: `项目 - ${siteConfig.title}`,
+      ogTitle: `造物项目 - ${siteConfig.title}`,
+      description: `${siteConfig.authorName} 的开源作品、工具实验与全栈工程项目展示。`,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/projects",
+      image: resolveDefaultOgImage(siteConfig),
+    });
+  },
   component: ProjectsPage,
 });
 

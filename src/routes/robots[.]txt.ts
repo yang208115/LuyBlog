@@ -7,11 +7,16 @@ export const Route = createFileRoute("/robots.txt")({
       GET: async ({ request }) => {
         const baseUrl = (env.APP_BASE_URL || new URL(request.url).origin).replace(/\/+$/, "");
         const body = [
+          "User-agent: Google-Extended",
+          "Allow: /",
+          "",
           "User-agent: *",
           "Allow: /",
+          "Allow: /api/media/",
           "Disallow: /admin",
           "Disallow: /api/",
           "Disallow: /auth/",
+          "Disallow: /search",
           "",
           `Sitemap: ${baseUrl}/sitemap.xml`,
           "",
@@ -21,7 +26,7 @@ export const Route = createFileRoute("/robots.txt")({
           status: 200,
           headers: {
             "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "public, max-age=3600",
           },
         });
       },

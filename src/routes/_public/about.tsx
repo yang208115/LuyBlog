@@ -2,6 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArticleHtml } from "@/components/public/ArticleHtml";
 import { Card } from "@/components/ui/Primitives";
 import { getPageBySlugFn } from "@/server/functions/public";
+import {
+  buildBreadcrumbJsonLd,
+  buildSeoHead,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+} from "@/shared/seo";
 
 const FALLBACK_ABOUT_HTML = `
 <h2>你好，我是运阳</h2>
@@ -23,9 +29,26 @@ export const Route = createFileRoute("/_public/about")({
       return null;
     }
   },
-  head: ({ loaderData }) => ({
-    meta: [{ title: `${loaderData?.title ?? "关于"} - 运阳的小窝` }],
-  }),
+  head: ({ loaderData, matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const pageTitle = loaderData?.title ?? "关于";
+    return buildSeoHead({
+      title: `${pageTitle} - ${siteConfig.title}`,
+      ogTitle: pageTitle,
+      description:
+        loaderData?.summary || siteConfig.bio || `关于 ${siteConfig.title} 与作者 ${siteConfig.authorName}`,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/about",
+      image: resolveDefaultOgImage(siteConfig),
+      jsonLd: [
+        buildBreadcrumbJsonLd(siteUrl, [
+          { name: "首页", path: "/" },
+          { name: pageTitle, path: "/about" },
+        ]),
+      ],
+    });
+  },
   component: AboutPage,
 });
 

@@ -70,6 +70,8 @@ export const posts = sqliteTable(
     viewCount: integer("view_count").notNull().default(0),
     frontmatter: text("frontmatter"),
     contentMd: text("content_md").notNull(),
+    contentHtml: text("content_html"),
+    tocJson: text("toc_json"),
     status: text("status", { enum: ["draft", "published"] })
       .notNull()
       .default("draft"),
@@ -93,6 +95,7 @@ export const moments = sqliteTable(
       .$defaultFn(() => createId()),
     slug: text("slug").notNull().unique(),
     contentMd: text("content_md").notNull(),
+    contentHtml: text("content_html"),
     location: text("location"),
     images: text("images"),
     frontmatter: text("frontmatter"),
@@ -134,6 +137,8 @@ export const pages = sqliteTable(
     slug: text("slug").notNull().unique(),
     title: text("title").notNull(),
     contentMd: text("content_md").notNull(),
+    contentHtml: text("content_html"),
+    tocJson: text("toc_json"),
     frontmatter: text("frontmatter"),
     status: text("status", { enum: ["draft", "published"] })
       .notNull()

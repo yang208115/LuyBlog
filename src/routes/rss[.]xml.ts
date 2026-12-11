@@ -4,7 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { getSiteConfig } from "@/server/config/siteConfig";
 import { getDb } from "@/server/db";
 import { posts } from "@/server/db/schema";
-import { stripMarkdownExcerpt } from "@/server/markdown/render";
+import { stripMarkdownExcerpt } from "@/server/markdown/text";
 
 function xmlEscape(value: string): string {
   return value

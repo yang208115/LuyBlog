@@ -4,12 +4,36 @@ import { ArticleToc } from "@/components/public/ArticleToc";
 import { Card } from "@/components/ui/Primitives";
 import { getPageBySlugFn } from "@/server/functions/public";
 import { formatDateCN } from "@/shared/date";
+import {
+  buildBreadcrumbJsonLd,
+  buildSeoHead,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+} from "@/shared/seo";
 
 export const Route = createFileRoute("/_public/$slug")({
   loader: ({ params }) => getPageBySlugFn({ data: { slug: params.slug } }),
-  head: ({ loaderData }) => ({
-    meta: [{ title: loaderData ? `${loaderData.title} - 运阳的小窝` : "页面 - 运阳的小窝" }],
-  }),
+  head: ({ loaderData, matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    if (!loaderData) {
+      return { meta: [{ title: `页面 - ${siteConfig.title}` }] };
+    }
+    return buildSeoHead({
+      title: `${loaderData.title} - ${siteConfig.title}`,
+      ogTitle: loaderData.title,
+      description: loaderData.summary || siteConfig.bio || loaderData.title,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: `/${loaderData.slug}`,
+      image: resolveDefaultOgImage(siteConfig),
+      jsonLd: [
+        buildBreadcrumbJsonLd(siteUrl, [
+          { name: "首页", path: "/" },
+          { name: loaderData.title, path: `/${loaderData.slug}` },
+        ]),
+      ],
+    });
+  },
   component: DynamicMarkdownPage,
 });
 
@@ -25,7 +49,7 @@ function DynamicMarkdownPage() {
             <span>独立页面</span>
           </div>
           <span className="font-mono text-[11px] text-[var(--muted-soft)] tabular-nums">
-            更新于 {formatDateCN(page.updatedAt)}
+            更新于 <time dateTime={page.updatedAt}>{formatDateCN(page.updatedAt)}</time>
           </span>
         </div>
 

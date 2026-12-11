@@ -179,7 +179,7 @@ function AdminSettingsPage() {
             <Input
               value={form.heroImageLight}
               onChange={(e) => setForm({ ...form, heroImageLight: e.target.value })}
-              placeholder="/anime-day-studio.png"
+              placeholder="/anime-day-studio.webp"
             />
           </div>
 
@@ -196,7 +196,7 @@ function AdminSettingsPage() {
             <Input
               value={form.heroImage}
               onChange={(e) => setForm({ ...form, heroImage: e.target.value })}
-              placeholder="/anime-night-studio.png"
+              placeholder="/anime-night-studio.webp"
             />
           </div>
 

@@ -1,9 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { ThemeProvider } from "@/components/ui/ThemeContext";
 import { ToastProvider } from "@/components/ui/Toast";
 import appCss from "@/styles/app.css?url";
+
+const GOOGLE_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Noto+Serif+SC:wght@500;600;700&display=swap";
 
 const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem('themeMode');var m=s==='dark'||s==='light'?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=m;}catch(e){document.documentElement.dataset.theme='light';}})();`;
 
@@ -17,10 +20,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Noto+Serif+SC:wght@500;600;700&display=swap",
-      },
+      { rel: "preload", as: "style", href: GOOGLE_FONTS_URL },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/svg+xml", href: "/luyblog-icon.svg" },
       { rel: "alternate", type: "application/rss+xml", title: "RSS", href: "/rss.xml" },
@@ -33,12 +33,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    if (document.getElementById("luyblog-google-fonts")) return;
+    const link = document.createElement("link");
+    link.id = "luyblog-google-fonts";
+    link.rel = "stylesheet";
+    link.href = GOOGLE_FONTS_URL;
+    document.head.appendChild(link);
+  }, []);
+
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static inline theme initializer before hydration */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
+        <noscript>
+          <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
+        </noscript>
       </head>
       <body className="astral-mist-bg min-h-screen antialiased">
         <ThemeProvider>

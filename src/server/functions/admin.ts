@@ -53,7 +53,7 @@ import {
   users,
 } from "../db/schema";
 import { deleteSearchEntry, rebuildSearchIndex, syncSearchEntry } from "../db/search";
-import { calculateReadingTime, renderMarkdown, stripMarkdownExcerpt } from "../markdown/render";
+import { calculateReadingTime, stripMarkdownExcerpt } from "../markdown/text";
 import { deleteImageFromR2 } from "../storage/r2";
 
 function parseJsonArray(value: string | null): string[] {
@@ -231,6 +231,7 @@ export const previewMarkdownFn = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(z.object({ contentMd: z.string() }))
   .handler(async ({ data }) => {
+    const { renderMarkdown } = await import("../markdown/render");
     return renderMarkdown(data.contentMd);
   });
 
@@ -248,7 +249,9 @@ export const createPostFn = createServerFn({ method: "POST" })
     }
 
     const now = new Date();
-    const readingTime = calculateReadingTime(data.contentMd);
+    const { renderMarkdown } = await import("../markdown/render");
+    const rendered = await renderMarkdown(data.contentMd);
+    const readingTime = rendered.readingTime || calculateReadingTime(data.contentMd);
     const [created] = await context.db
       .insert(posts)
       .values({
@@ -261,6 +264,8 @@ export const createPostFn = createServerFn({ method: "POST" })
         category: data.category || null,
         readingTime,
         contentMd: data.contentMd,
+        contentHtml: rendered.html,
+        tocJson: JSON.stringify(rendered.toc),
         status: data.status,
         publishedAt: data.status === "published" ? now : null,
         updatedAt: now,
@@ -322,7 +327,20 @@ export const updatePostFn = createServerFn({ method: "POST" })
 
     const nextStatus = data.status ?? existing.status;
     const nextContentMd = data.contentMd ?? existing.contentMd;
-    const nextReadingTime = calculateReadingTime(nextContentMd);
+    const shouldReRender =
+      (data.contentMd !== undefined && data.contentMd !== existing.contentMd) ||
+      existing.contentHtml === null ||
+      existing.tocJson === null;
+    let nextContentHtml = existing.contentHtml;
+    let nextTocJson = existing.tocJson;
+    let nextReadingTime = existing.readingTime ?? calculateReadingTime(nextContentMd);
+    if (shouldReRender) {
+      const { renderMarkdown } = await import("../markdown/render");
+      const rendered = await renderMarkdown(nextContentMd);
+      nextContentHtml = rendered.html;
+      nextTocJson = JSON.stringify(rendered.toc);
+      nextReadingTime = rendered.readingTime;
+    }
     // 保留首次发布时间：转为草稿时不清零历史 publishedAt
     const nextPublishedAt = existing.publishedAt ?? (nextStatus === "published" ? new Date() : null);
     const nextTags = data.tags !== undefined ? data.tags : parseJsonArray(existing.tags);
@@ -338,6 +356,8 @@ export const updatePostFn = createServerFn({ method: "POST" })
         category: data.category !== undefined ? data.category || null : existing.category,
         readingTime: nextReadingTime,
         contentMd: nextContentMd,
+        contentHtml: nextContentHtml,
+        tocJson: nextTocJson,
         status: nextStatus,
         publishedAt: nextPublishedAt,
         updatedAt: new Date(),
@@ -429,11 +449,14 @@ export const createMomentFn = createServerFn({ method: "POST" })
     if (exists) throw new Error("瞬间 Slug 已存在");
 
     const now = new Date();
+    const { renderMarkdown } = await import("../markdown/render");
+    const rendered = await renderMarkdown(data.contentMd);
     const [created] = await context.db
       .insert(moments)
       .values({
         slug: data.slug,
         contentMd: data.contentMd,
+        contentHtml: rendered.html,
         location: data.location || null,
         images: JSON.stringify(data.images),
         frontmatter: "{}",
@@ -489,12 +512,23 @@ export const updateMomentFn = createServerFn({ method: "POST" })
 
     const nextStatus = data.status ?? existing.status;
     const nextImages = data.images !== undefined ? data.images : parseJsonArray(existing.images);
+    const nextContentMd = data.contentMd ?? existing.contentMd;
+    let nextContentHtml = existing.contentHtml;
+    if (
+      (data.contentMd !== undefined && data.contentMd !== existing.contentMd) ||
+      existing.contentHtml === null
+    ) {
+      const { renderMarkdown } = await import("../markdown/render");
+      const rendered = await renderMarkdown(nextContentMd);
+      nextContentHtml = rendered.html;
+    }
 
     const [updated] = await context.db
       .update(moments)
       .set({
         slug: nextSlug,
-        contentMd: data.contentMd ?? existing.contentMd,
+        contentMd: nextContentMd,
+        contentHtml: nextContentHtml,
         location: data.location !== undefined ? data.location || null : existing.location,
         images: JSON.stringify(nextImages),
         status: nextStatus,
@@ -694,12 +728,16 @@ export const createPageFn = createServerFn({ method: "POST" })
       .get();
     if (exists) throw new Error("页面 Slug 已存在");
 
+    const { renderMarkdown } = await import("../markdown/render");
+    const rendered = await renderMarkdown(data.contentMd);
     const [created] = await context.db
       .insert(pages)
       .values({
         slug: data.slug,
         title: data.title,
         contentMd: data.contentMd,
+        contentHtml: rendered.html,
+        tocJson: JSON.stringify(rendered.toc),
         frontmatter: "{}",
         status: data.status,
         updatedAt: new Date(),
@@ -747,12 +785,28 @@ export const updatePageFn = createServerFn({ method: "POST" })
       if (conflict) throw new Error("页面 Slug 已存在");
     }
 
+    const nextContentMd = data.contentMd ?? existing.contentMd;
+    const shouldReRender =
+      (data.contentMd !== undefined && data.contentMd !== existing.contentMd) ||
+      existing.contentHtml === null ||
+      existing.tocJson === null;
+    let nextContentHtml = existing.contentHtml;
+    let nextTocJson = existing.tocJson;
+    if (shouldReRender) {
+      const { renderMarkdown } = await import("../markdown/render");
+      const rendered = await renderMarkdown(nextContentMd);
+      nextContentHtml = rendered.html;
+      nextTocJson = JSON.stringify(rendered.toc);
+    }
+
     const [updated] = await context.db
       .update(pages)
       .set({
         slug: nextSlug,
         title: data.title ?? existing.title,
-        contentMd: data.contentMd ?? existing.contentMd,
+        contentMd: nextContentMd,
+        contentHtml: nextContentHtml,
+        tocJson: nextTocJson,
         status: data.status ?? existing.status,
         updatedAt: new Date(),
       })

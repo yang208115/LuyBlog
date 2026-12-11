@@ -20,6 +20,7 @@ export type NavItemDto = {
 
 export type BootstrapData = {
   siteConfig: SiteConfig;
+  siteUrl: string;
   navItems: NavItemDto[];
   user: SessionUser | null;
   turnstileSiteKey: string;
@@ -68,11 +69,24 @@ export type CommentNode = {
   replies: CommentNode[];
 };
 
+export type RelatedPostItem = {
+  id: string;
+  title: string;
+  slug: string;
+  category: string | null;
+  readingTime: number;
+  publishedAt: string | null;
+  createdAt: string;
+};
+
 export type PublicPostDetail = PublicPostSummary & {
+  seoDescription: string;
+  wordCount: number;
   html: string;
   toc: TocItem[];
   prev: { title: string; slug: string } | null;
   next: { title: string; slug: string } | null;
+  relatedPosts: RelatedPostItem[];
   comments: CommentNode[];
 };
 
@@ -111,6 +125,7 @@ export type PublicPageDto = {
   id: string;
   slug: string;
   title: string;
+  summary: string;
   html: string;
   toc: TocItem[];
   updatedAt: string;

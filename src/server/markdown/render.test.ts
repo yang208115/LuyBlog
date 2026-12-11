@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateReadingTime, renderMarkdown } from "./render";
+import { calculateReadingTime, countMarkdownWords, renderMarkdown } from "./render";
 
 describe("markdown rendering pipeline", () => {
   it("sanitizes dangerous raw HTML and javascript links", async () => {
@@ -127,5 +127,21 @@ describe("markdown rendering pipeline", () => {
     const result = await renderMarkdown(md);
     expect(result.html).toContain("<strong>“娇羞认主人 + 承认自己是通义千问”</strong>");
     expect(result.html).not.toContain("**");
+  });
+
+  it("counts words accurately and adds lazy/async defaults to rendered images", async () => {
+    expect(countMarkdownWords("Hello world，你好世界！")).toBe(6);
+
+    const md = [
+      "![示例图](https://example.com/photo.webp)",
+      "",
+      '<img src="https://example.com/hero.webp" loading="eager" alt="首图" />',
+    ].join("\n");
+
+    const result = await renderMarkdown(md);
+    expect(result.html).toContain('src="https://example.com/photo.webp"');
+    expect(result.html).toContain('loading="lazy"');
+    expect(result.html).toContain('decoding="async"');
+    expect(result.html).toContain('src="https://example.com/hero.webp" loading="eager"');
   });
 });

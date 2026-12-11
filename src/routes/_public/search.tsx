@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { EmptyState, Input } from "@/components/ui/Primitives";
 import { searchSiteFn } from "@/server/functions/public";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
 import type { SearchResultItem } from "@/shared/types";
 
 const SearchParamsSchema = z.object({
@@ -29,9 +30,22 @@ export const Route = createFileRoute("/_public/search")({
   validateSearch: SearchParamsSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => searchSiteFn({ data: { q: deps.q ?? "", limit: 30 } }),
-  head: ({ loaderData }) => ({
-    meta: [{ title: loaderData?.query ? `搜索：${loaderData.query} - 运阳的小窝` : "全站搜索 - 运阳的小窝" }],
-  }),
+  head: ({ loaderData, matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const title = loaderData?.query
+      ? `搜索：${loaderData.query} - ${siteConfig.title}`
+      : `全站搜索 - ${siteConfig.title}`;
+    return buildSeoHead({
+      title,
+      ogTitle: "全站搜索",
+      description: `使用全站 FTS5 检索 ${siteConfig.title} 的文章、页面、瞬间、项目与友链。`,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/search",
+      robots: "noindex, follow",
+      image: resolveDefaultOgImage(siteConfig),
+    });
+  },
   component: SearchPage,
 });
 

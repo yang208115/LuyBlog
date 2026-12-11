@@ -5,6 +5,12 @@ import { z } from "zod";
 import { EmptyState, Input, Pagination } from "@/components/ui/Primitives";
 import { getPostsFn } from "@/server/functions/public";
 import { formatDateCN } from "@/shared/date";
+import {
+  buildBreadcrumbJsonLd,
+  buildSeoHead,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+} from "@/shared/seo";
 
 const BlogSearchSchema = z.object({
   page: z.coerce.number().int().min(1).optional().catch(undefined),
@@ -26,9 +32,43 @@ export const Route = createFileRoute("/_public/blog/")({
         q: deps.q,
       },
     }),
-  head: () => ({
-    meta: [{ title: "文章归档 - 运阳的小窝" }],
-  }),
+  head: ({ loaderData, matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const filters = loaderData?.filters;
+    const page = loaderData?.pagination.page ?? 1;
+    const parts: string[] = [];
+    if (filters?.category) parts.push(`分类：${filters.category}`);
+    if (filters?.tag) parts.push(`标签：#${filters.tag}`);
+    if (filters?.q) parts.push(`筛选：${filters.q}`);
+    const pagePrefix = parts.length > 0 ? `${parts.join(" · ")} - 文章归档` : "文章归档";
+    const title = `${pagePrefix}${page > 1 ? ` (第 ${page} 页)` : ""} - ${siteConfig.title}`;
+    const description =
+      parts.length > 0
+        ? `浏览 ${siteConfig.title} 中${parts.join("、")}下的全部技术文章与工程笔记。`
+        : `浏览 ${siteConfig.title} 的全部技术文章、工程笔记与分类标签索引。`;
+
+    return buildSeoHead({
+      title,
+      ogTitle: pagePrefix,
+      description,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/blog",
+      canonicalQuery: {
+        category: filters?.category,
+        tag: filters?.tag,
+        page: page > 1 ? page : undefined,
+      },
+      robots: filters?.q ? "noindex, follow" : undefined,
+      image: resolveDefaultOgImage(siteConfig),
+      jsonLd: [
+        buildBreadcrumbJsonLd(siteUrl, [
+          { name: "首页", path: "/" },
+          { name: "文章归档", path: "/blog" },
+        ]),
+      ],
+    });
+  },
   component: BlogListPage,
 });
 
@@ -97,16 +137,14 @@ function BlogListPage() {
           </form>
 
           {(search.category || search.tag || search.q) && (
-            <button
-              type="button"
-              onClick={() => {
-                setKeyword("");
-                void navigate({ search: {} });
-              }}
-              className="cursor-pointer self-start text-xs font-medium text-[var(--accent)] underline-offset-4 hover:underline sm:self-auto"
+            <Link
+              to="/blog"
+              search={{}}
+              onClick={() => setKeyword("")}
+              className="self-start text-xs font-medium text-[var(--accent)] underline-offset-4 hover:underline sm:self-auto"
             >
               清除全部筛选条件
-            </button>
+            </Link>
           )}
         </div>
 
@@ -116,32 +154,34 @@ function BlogListPage() {
             {data.categories.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="w-10 shrink-0 font-mono text-[11px] text-[var(--muted-soft)]">分类</span>
-                <button
-                  type="button"
-                  onClick={() => updateFilter({ category: undefined, page: 1 })}
-                  className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
+                <Link
+                  to="/blog"
+                  search={{ tag: search.tag, q: search.q }}
+                  className={`rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
                     !search.category
                       ? "border-transparent bg-[var(--ink)] text-[var(--surface)]"
                       : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
                   }`}
                 >
                   全部
-                </button>
+                </Link>
                 {data.categories.map((cat) => (
-                  <button
+                  <Link
                     key={`cat-${cat}`}
-                    type="button"
-                    onClick={() =>
-                      updateFilter({ category: search.category === cat ? undefined : cat, page: 1 })
-                    }
-                    className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
+                    to="/blog"
+                    search={{
+                      category: search.category === cat ? undefined : cat,
+                      tag: search.tag,
+                      q: search.q,
+                    }}
+                    className={`rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
                       search.category === cat
                         ? "border-transparent bg-[var(--ink)] text-[var(--surface)]"
                         : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
                     }`}
                   >
                     {cat}
-                  </button>
+                  </Link>
                 ))}
               </div>
             )}
@@ -150,18 +190,22 @@ function BlogListPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="w-10 shrink-0 font-mono text-[11px] text-[var(--muted-soft)]">标签</span>
                 {data.tags.map((tag) => (
-                  <button
+                  <Link
                     key={`tag-${tag}`}
-                    type="button"
-                    onClick={() => updateFilter({ tag: search.tag === tag ? undefined : tag, page: 1 })}
-                    className={`cursor-pointer rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors ${
+                    to="/blog"
+                    search={{
+                      category: search.category,
+                      tag: search.tag === tag ? undefined : tag,
+                      q: search.q,
+                    }}
+                    className={`rounded-md border px-2.5 py-0.5 font-mono text-[11px] transition-colors ${
                       search.tag === tag
                         ? "border-[var(--sakura)] bg-[var(--sakura-soft)] font-medium text-[var(--sakura)]"
                         : "border-[var(--border)] bg-transparent text-[var(--muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
                     }`}
                   >
                     #{tag}
-                  </button>
+                  </Link>
                 ))}
               </div>
             )}
@@ -192,9 +236,9 @@ function BlogListPage() {
                       <span aria-hidden="true">·</span>
                     </>
                   )}
-                  <span className="font-mono tabular-nums">
+                  <time dateTime={post.publishedAt || post.createdAt} className="font-mono tabular-nums">
                     {formatDateCN(post.publishedAt || post.createdAt)}
-                  </span>
+                  </time>
                   <span aria-hidden="true">·</span>
                   <span>{post.readingTime} 分钟阅读</span>
                   <span aria-hidden="true">·</span>
@@ -242,7 +286,13 @@ function BlogListPage() {
       <Pagination
         page={data.pagination.page}
         totalPages={data.pagination.totalPages}
-        onPageChange={(nextPage) => updateFilter({ page: nextPage })}
+        linkTo="/blog"
+        getLinkSearch={(nextPage) => ({
+          category: search.category,
+          tag: search.tag,
+          q: search.q,
+          page: nextPage > 1 ? nextPage : undefined,
+        })}
       />
     </div>
   );

@@ -51,7 +51,7 @@ export const Route = createFileRoute("/admin")({
   },
   loader: ({ context }) => context.bootstrap,
   head: () => ({
-    meta: [{ title: "内容工作台 - LuyBlog" }],
+    meta: [{ title: "内容工作台 - LuyBlog" }, { name: "robots", content: "noindex, nofollow" }],
   }),
   component: AdminShellLayout,
 });

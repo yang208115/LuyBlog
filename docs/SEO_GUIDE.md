@@ -1,220 +1,65 @@
-# 🎯 SEO 配置指南
+# LuyBlog V2 SEO 架构与配置指南
 
-> **一分钟配置，全站 SEO 优化完成！**
-
-本模板提供了**集中化、类型安全**的 SEO 配置系统，您只需要修改一个文件即可完成整站的 SEO 设置。
-
-## 📖 快速开始
-
-### 1. 修改 SEO 配置
-
-打开 `src/config/seo.ts` 文件，根据您的项目信息修改配置：
-
-```typescript
-export const seoConfig: SEOConfig = {
-  // 🌟 基础网站信息（必须修改）
-  siteName: "Your App Name",
-  siteUrl: "https://your-domain.com",
-  title: "Your App - 简短描述",
-  description: "详细描述您的应用功能和特色...",
-  keywords: ["关键词1", "关键词2", "关键词3"],
-  author: "Your Team Name",
-  language: "zh-CN", // 或 "en-US"
-
-  // 🎨 社交媒体和品牌
-  ogImage: "/og-image.png", // 1200x630 像素
-  twitterHandle: "your_twitter", // 可选
-  themeColor: "#your-brand-color",
-
-  // 📄 页面级配置
-  pages: {
-    "/": {
-      title: "首页标题 - 品牌名",
-      changefreq: "weekly",
-      priority: 1.0,
-    },
-    "/about": {
-      title: "关于我们 - 品牌名",
-      description: "关于页面的描述...",
-      changefreq: "monthly",
-      priority: 0.8,
-    },
-  },
-};
-```
-
-### 2. 生成 HTML 模板
-
-修改配置后，运行以下命令更新 HTML 模板：
-
-```bash
-pnpm generate:html
-```
-
-### 3. 部署
-
-```bash
-pnpm deploy
-```
-
-就这么简单！🎉
-
-## 🔧 高级配置
-
-### 页面级别的 SEO 设置
-
-每个页面可以有独立的 SEO 配置：
-
-```typescript
-pages: {
-  "/products": {
-    title: "产品列表 - 我的商城",
-    description: "查看我们的全部产品，包括...",
-    keywords: ["产品", "商城", "购买"],
-    changefreq: "daily",
-    priority: 0.9,
-  },
-  "/blog": {
-    title: "博客 - 我的网站",
-    description: "最新的技术文章和行业资讯",
-    changefreq: "weekly",
-    priority: 0.7,
-  }
-}
-```
-
-### 动态页面的 SEO（高级）
-
-如果您需要为动态路由设置 SEO，可以在渲染时动态生成：
-
-```typescript
-// 在您的路由组件中
-import { generatePageTitle, generatePageDescription } from "@/config/seo";
-
-// 动态设置页面标题
-document.title = generatePageTitle(`/blog/${postId}`);
-```
-
-## 📊 自动生成的功能
-
-配置完成后，系统会自动为您生成：
-
-### ✅ Meta 标签
-
-- 完整的 SEO meta 标签
-- Open Graph 标签（Facebook、LinkedIn 分享）
-- Twitter Card 标签
-- 结构化数据（JSON-LD）
-
-### ✅ 搜索引擎优化
-
-- 自动生成 `robots.txt`
-- 自动生成 `sitemap.xml`
-- 规范化 URL（canonical）
-
-### ✅ 社交媒体优化
-
-- 分享卡片预览
-- 品牌一致性
-- 移动端优化
-
-## 🎨 社交媒体图片
-
-创建一张 **1200x630 像素**的图片，命名为 `og-image.png`，放在 `frontend/public/` 目录下。
-
-**图片内容建议：**
-
-- 您的 Logo
-- 应用名称
-- 简短的标语
-- 品牌色彩
-
-## 🔍 SEO 检查清单
-
-部署后，使用以下工具验证 SEO 效果：
-
-### 必做检查
-
-- [ ] **Google Rich Results Test**: https://search.google.com/test/rich-results
-- [ ] **Facebook Sharing Debugger**: https://developers.facebook.com/tools/debug/
-- [ ] **Twitter Card Validator**: https://cards-dev.twitter.com/validator
-
-### 可选检查
-
-- [ ] 访问 `your-domain.com/robots.txt`
-- [ ] 访问 `your-domain.com/sitemap.xml`
-- [ ] 在不同设备上测试分享效果
-
-## 📈 最佳实践
-
-### 标题优化
-
-```typescript
-// ✅ 好的标题格式
-title: "具体功能 - 品牌名 | 核心价值";
-
-// ❌ 避免
-title: "欢迎来到我们的网站";
-```
-
-### 描述优化
-
-```typescript
-// ✅ 好的描述
-description: "使用我们的工具可以帮您快速完成 X 任务，支持 Y 功能，已有 10000+ 用户选择。";
-
-// ❌ 避免
-description: "这是一个很棒的网站";
-```
-
-### 关键词选择
-
-```typescript
-// ✅ 精准相关的关键词
-keywords: ["任务管理", "团队协作", "项目管理工具", "在线办公"];
-
-// ❌ 避免堆砌
-keywords: ["好用", "强大", "完美", "最佳"];
-```
-
-## 🚀 模板架构优势
-
-### 🎯 集中化配置
-
-- **单一数据源**：所有 SEO 配置在一个文件中
-- **类型安全**：TypeScript 确保配置正确性
-- **零重复**：HTML 模板统一生成，避免重复代码
-
-### 🔄 自动化流程
-
-- **构建时生成**：HTML 模板在构建时自动更新
-- **动态内容**：robots.txt 和 sitemap.xml 实时生成
-- **缓存优化**：SEO 文件包含合理的缓存策略
-
-### 🎨 开发友好
-
-- **即时更新**：修改配置后立即生效
-- **文档完整**：每个配置项都有清晰说明
-- **易于扩展**：可轻松添加新页面的 SEO 配置
-
-## 🤔 常见问题
-
-### Q: 如何为新页面添加 SEO 配置？
-
-A: 在 `seoConfig.pages` 中添加对应路径的配置即可。
-
-### Q: 修改配置后需要重新部署吗？
-
-A: 是的，需要运行 `pnpm generate:html && pnpm deploy`。
-
-### Q: 如何测试 SEO 效果？
-
-A: 使用文档中提到的在线工具，或在社交媒体平台测试分享效果。
-
-### Q: 可以为不同语言设置不同的 SEO 吗？
-
-A: 目前单语言支持，多语言 SEO 需要额外的配置。
+LuyBlog V2 基于 **TanStack Start + React 19 + Cloudflare Workers (D1 / R2)** 构建，全站采用服务端渲染（SSR）与 D1 预渲染缓存，开箱具备完整的元信息、结构化数据与爬虫索引支持。
 
 ---
 
-**🎉 现在您的网站已经具备了企业级的 SEO 配置！**
+## 核心模块与路由分工
+
+| 模块 / 路由 | 职责 |
+| :--- | :--- |
+| `src/shared/seo.ts` | 统一生成 `<title>`、`description`、`canonical`、Open Graph、`twitter:*`、`article:*` 与 JSON-LD（`WebSite`、`Person`、`BreadcrumbList`） |
+| `src/shared/siteConfig.ts` | 站点标题、副标题、作者、简介、社交链接、默认封面图与 WebP 插画配置（可在 `/admin/settings` 在线修改） |
+| `src/routes/robots[.]txt.ts` | 动态输出 `robots.txt`（显式放行 `Google-Extended` 与 `/api/media/`，屏蔽 `/admin`、`/api/`、`/auth/`、`/search`） |
+| `src/routes/sitemap[.]xml.ts` | 从 D1 读取已发布文章、分类、页面、瞬间、项目与友链真实更新时间生成 `sitemap.xml` |
+| `src/routes/rss[.]xml.ts` | 生成全站最新 50 篇已发布文章的 RSS 2.0 Feed |
+| `src/server/markdown/render.ts` & `text.ts` | 按需动态加载 Shiki、自动给正文图片加 `loading="lazy"` / `decoding="async"`，并在后台保存时将 HTML 与 TOC 预渲染缓存到 D1 |
+| `src/server/functions/public.ts` | 控制匿名访客边缘缓存（`s-maxage=300`）、自动提取 160 字 SEO 摘要兜底、计算字数与同分类/标签相关文章 |
+
+---
+
+## Meta、Canonical 与结构化数据（JSON-LD）
+
+- **统一生成入口**：各公开路由在 TanStack Router 的 `head()` 中调用 `getPublicSeoContext(matches)` 与 `buildSeoHead(...)`，自动基于 `env.APP_BASE_URL` 拼接完整绝对 URL。
+- **索引策略**：
+  - 公开内容页（`/`、`/blog`、`/blog/$slug`、`/moments`、`/projects`、`/friends`、`/about`、`/$slug`）输出完整 `canonical` 与社交卡片标签。
+  - `/search` 与带 `?q=` 参数的 `/blog` 筛选页自动输出 `robots: noindex, follow`。
+  - `/admin/*` 后台路由输出 `robots: noindex, nofollow`。
+- **JSON-LD 覆盖**：
+  - 首页：[`WebSite`](https://schema.org/WebSite)（含 `SearchAction`）+ [`Person`](https://schema.org/Person)（含 `sameAs` 社交链接）。
+  - 文章详情页：[`BlogPosting`](https://schema.org/BlogPosting)（含 `author`、`publisher`、`mainEntityOfPage`、`wordCount`、`keywords`、`articleSection`、绝对路径封面图）+ [`BreadcrumbList`](https://schema.org/BreadcrumbList)。
+  - 归档页、独立页面、关于页：[`BreadcrumbList`](https://schema.org/BreadcrumbList)。
+
+---
+
+## 图片与 Core Web Vitals 规范
+
+1. **默认社交分享图（OG Image）**：
+   - `public/og-default.jpg` 为标准 **1200×630** 渐进式 JPEG 兜底图；若在后台 `/admin/settings` 配置了「默认文章封面图（`defaultPostCover`）」，优先使用后台配置，否则自动回退至 `/og-default.jpg`。
+2. **首页 Hero 插画**：
+   - 默认使用 `public/anime-day-studio.webp` 与 `public/anime-night-studio.webp`，并按当前浅/深色主题配合 `fetchPriority="high"` 与 `loading="lazy"` 避免首屏双图并发下载。
+3. **字体与正文图片**：
+   - `src/routes/__root.tsx` 通过 `preload` + 异步加载 Google Fonts，避免阻塞首屏渲染。
+   - 正文 Markdown 图片在渲染阶段自动注入 `loading="lazy"` 与 `decoding="async"`。
+
+---
+
+## Cloudflare 部署与面板核查建议
+
+1. **数据库迁移与发布顺序**：
+   ```bash
+   pnpm db:migrate:prod
+   pnpm deploy
+   ```
+2. **Cloudflare Dashboard 注意事项**：
+   - **环境变量**：确认生产环境 `wrangler.jsonc` 中 `APP_BASE_URL` 指向唯一规范主域名（如 `https://blog.lyuy.top`）。
+   - **AI Crawl Control → 首选项**：若希望完全由代码中的 `robots.txt` 控制规则，建议关闭「启用自动程序偏好同步（Bot Preference Sync）」。
+   - **安全性 → 设置**：建议关闭 `Hotlink Protection`（避免带外部 `Referer` 的 RSS 或社交卡片拉图被拦截），并定期在 `Security → Events` 检查是否误拦搜索引擎与 AI 抓取器。
+
+---
+
+## 上线验证清单
+
+- 访问 `/robots.txt`、`/sitemap.xml`、`/rss.xml` 确认返回 `200 OK`。
+- `curl -sI https://blog.lyuy.top/` 确认匿名请求响应包含 `public, ... s-maxage=300` 缓存头。
+- 使用 [Google Rich Results Test](https://search.google.com/test/rich-results) 与 Chrome Lighthouse 核对结构化数据、LCP 与 SEO 评分。

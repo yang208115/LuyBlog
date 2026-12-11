@@ -5,44 +5,90 @@ import { ArticleToc } from "@/components/public/ArticleToc";
 import { CommentsSection } from "@/components/public/CommentsSection";
 import { getPostBySlugFn } from "@/server/functions/public";
 import { formatDateCN } from "@/shared/date";
+import {
+  buildBreadcrumbJsonLd,
+  buildCanonicalUrl,
+  buildSeoHead,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+  toAbsoluteUrl,
+} from "@/shared/seo";
 
 export const Route = createFileRoute("/_public/blog/$slug")({
   loader: ({ params }) => getPostBySlugFn({ data: { slug: params.slug } }),
   head: ({ loaderData, matches }) => {
-    const publicMatch = matches.find((m) => String(m.routeId) === "/_public");
-    const siteName =
-      (publicMatch?.loaderData as { siteConfig?: { title?: string } } | undefined)?.siteConfig?.title ??
-      "运阳的小窝";
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     if (!loaderData) {
-      return { meta: [{ title: `文章 - ${siteName}` }] };
+      return {
+        meta: [{ title: `文章 - ${siteConfig.title}` }],
+      };
     }
-    const title = `${loaderData.title} - ${siteName}`;
-    const description = loaderData.summary ?? loaderData.title;
-    const meta = [
-      { title },
-      { name: "description", content: description },
-      { property: "og:type", content: "article" },
-      { property: "og:title", content: loaderData.title },
-      { property: "og:description", content: description },
-      ...(loaderData.cover ? [{ property: "og:image", content: loaderData.cover }] : []),
-    ];
-    return {
-      meta,
-      scripts: [
+
+    const title = `${loaderData.title} - ${siteConfig.title}`;
+    const description = loaderData.seoDescription || loaderData.title;
+    const canonicalPath = `/blog/${loaderData.slug}`;
+    const canonicalUrl = buildCanonicalUrl(siteUrl, canonicalPath);
+    const image = loaderData.cover || resolveDefaultOgImage(siteConfig);
+    const absImage = image ? toAbsoluteUrl(image, siteUrl) : "";
+    const publishedTime = loaderData.publishedAt ?? loaderData.createdAt;
+
+    return buildSeoHead({
+      title,
+      ogTitle: loaderData.title,
+      description,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath,
+      type: "article",
+      image,
+      publishedTime,
+      modifiedTime: loaderData.updatedAt,
+      authorName: siteConfig.authorName,
+      section: loaderData.category,
+      tags: loaderData.tags,
+      jsonLd: [
         {
-          type: "application/ld+json",
-          children: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "BlogPosting",
-            headline: loaderData.title,
-            description,
-            datePublished: loaderData.publishedAt ?? loaderData.createdAt,
-            dateModified: loaderData.updatedAt,
-            ...(loaderData.cover ? { image: loaderData.cover } : {}),
-          }),
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: loaderData.title,
+          description,
+          url: canonicalUrl,
+          mainEntityOfPage: {
+            "@type": "WebPage",
+            "@id": canonicalUrl,
+          },
+          datePublished: publishedTime,
+          dateModified: loaderData.updatedAt,
+          author: {
+            "@type": "Person",
+            name: siteConfig.authorName,
+            url: siteUrl,
+          },
+          publisher: {
+            "@type": "Person",
+            name: siteConfig.title,
+            url: siteUrl,
+          },
+          ...(loaderData.category ? { articleSection: loaderData.category } : {}),
+          ...(loaderData.tags.length > 0 ? { keywords: loaderData.tags.join(", ") } : {}),
+          wordCount: loaderData.wordCount,
+          ...(absImage ? { image: absImage } : {}),
         },
+        buildBreadcrumbJsonLd(siteUrl, [
+          { name: "首页", path: "/" },
+          { name: "文章归档", path: "/blog" },
+          ...(loaderData.category
+            ? [
+                {
+                  name: loaderData.category,
+                  path: `/blog?category=${encodeURIComponent(loaderData.category)}`,
+                },
+              ]
+            : []),
+          { name: loaderData.title, path: canonicalPath },
+        ]),
       ],
-    };
+    });
   },
   component: BlogDetailPage,
 });
@@ -75,7 +121,9 @@ function BlogDetailPage() {
               <span aria-hidden="true">·</span>
             </>
           )}
-          <time className="font-mono tabular-nums">{formatDateCN(post.publishedAt || post.createdAt)}</time>
+          <time dateTime={post.publishedAt || post.createdAt} className="font-mono tabular-nums">
+            {formatDateCN(post.publishedAt || post.createdAt)}
+          </time>
         </div>
       </div>
 
@@ -88,7 +136,9 @@ function BlogDetailPage() {
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--muted)]">
             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
               <Calendar className="h-3.5 w-3.5" />
-              {formatDateCN(post.publishedAt || post.createdAt)}
+              <time dateTime={post.publishedAt || post.createdAt}>
+                {formatDateCN(post.publishedAt || post.createdAt)}
+              </time>
             </span>
             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
               <Clock className="h-3.5 w-3.5" />
@@ -140,6 +190,41 @@ function BlogDetailPage() {
               </div>
             )}
             <ArticleHtml html={post.html} />
+
+            {/* 相关文章推荐 */}
+            {post.relatedPosts.length > 0 && (
+              <section className="mt-12 border-t border-[var(--border)] pt-8" aria-label="相关文章">
+                <div className="mb-4 flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--sakura)]" aria-hidden="true" />
+                  <h2 className="font-editorial text-lg font-semibold text-[var(--ink)]">相关文章</h2>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {post.relatedPosts.map((rel) => (
+                    <Link
+                      key={rel.id}
+                      to="/blog/$slug"
+                      params={{ slug: rel.slug }}
+                      className="astral-card group flex flex-col justify-between rounded-xl p-4 transition-colors hover:border-[var(--border-strong)]"
+                    >
+                      <div>
+                        {rel.category && (
+                          <span className="text-[11px] font-medium text-[var(--accent)]">{rel.category}</span>
+                        )}
+                        <h3 className="font-editorial mt-1 line-clamp-2 text-sm leading-snug font-medium text-[var(--ink)] transition-colors group-hover:text-[var(--accent)]">
+                          {rel.title}
+                        </h3>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between font-mono text-[11px] text-[var(--muted-soft)] tabular-nums">
+                        <time dateTime={rel.publishedAt || rel.createdAt}>
+                          {formatDateCN(rel.publishedAt || rel.createdAt)}
+                        </time>
+                        <span>{rel.readingTime} 分钟</span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* 上一篇 / 下一篇 */}
             {(post.prev || post.next) && (

@@ -2,7 +2,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
-import { and, asc, count, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type {
   BootstrapData,
@@ -14,7 +14,9 @@ import type {
   PublicPostDetail,
   PublicPostSummary,
   PublicProjectDto,
+  RelatedPostItem,
   SearchResultItem,
+  TocItem,
 } from "@/shared/types";
 import {
   ApplyFriendLinkSchema,
@@ -25,6 +27,7 @@ import {
   readableSlugSchema,
 } from "@/shared/validators";
 import { authMiddleware, csrfCheckMiddleware, sessionMiddleware } from "../auth/middleware";
+import { parseCookieHeader, SESSION_COOKIE } from "../auth/session";
 import { getSiteConfig } from "../config/siteConfig";
 import { getDb } from "../db";
 import {
@@ -39,7 +42,7 @@ import {
   users,
 } from "../db/schema";
 import { searchContent, syncSearchEntry } from "../db/search";
-import { renderMarkdown, stripMarkdownExcerpt } from "../markdown/render";
+import { countMarkdownWords, stripMarkdownExcerpt } from "../markdown/text";
 import { checkRateLimit, hashIp } from "../security/rateLimit";
 import { verifyTurnstileToken } from "../security/turnstile";
 
@@ -48,6 +51,26 @@ function parseJsonArray(value: string | null): string[] {
   try {
     const parsed = JSON.parse(value) as unknown;
     return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseTocJson(value: string | null): TocItem[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is TocItem =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as TocItem).id === "string" &&
+          typeof (item as TocItem).text === "string" &&
+          ((item as TocItem).depth === 2 || (item as TocItem).depth === 3),
+      )
+      .map((item) => ({ id: item.id, text: item.text, depth: item.depth }));
   } catch {
     return [];
   }
@@ -73,7 +96,15 @@ const DEFAULT_PUBLIC_NAV = [
 export const getBootstrapFn = createServerFn({ method: "GET" })
   .middleware([sessionMiddleware])
   .handler(async ({ context }): Promise<BootstrapData> => {
-    setResponseHeader("Cache-Control", "private, no-store");
+    const request = getRequest();
+    const siteUrl = (env.APP_BASE_URL || new URL(request.url).origin).replace(/\/+$/, "");
+    const hasSessionCookie = Boolean(parseCookieHeader(request.headers.get("cookie"), SESSION_COOKIE));
+
+    if (context.user || hasSessionCookie) {
+      setResponseHeader("Cache-Control", "private, no-store");
+    } else {
+      setResponseHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=3600");
+    }
     setResponseHeader("Vary", "Cookie");
 
     const [siteConfig, navRows] = await Promise.all([
@@ -92,6 +123,7 @@ export const getBootstrapFn = createServerFn({ method: "GET" })
 
     return {
       siteConfig,
+      siteUrl,
       navItems: navRows.length > 0 ? navRows : DEFAULT_PUBLIC_NAV,
       user: context.user,
       turnstileSiteKey: env.TURNSTILE_SITE_KEY || "",
@@ -176,11 +208,23 @@ export const getHomeDataFn = createServerFn({ method: "GET" }).handler(async ():
 
   let latestMoment: PublicMomentDto | null = null;
   if (latestMomentRow) {
-    const rendered = await renderMarkdown(latestMomentRow.contentMd);
+    let html = latestMomentRow.contentHtml;
+    if (html === null) {
+      const { renderMarkdown } = await import("../markdown/render");
+      const rendered = await renderMarkdown(latestMomentRow.contentMd);
+      html = rendered.html;
+      waitUntil(
+        db
+          .update(moments)
+          .set({ contentHtml: html })
+          .where(eq(moments.id, latestMomentRow.id))
+          .catch((err) => console.warn("[MomentCache] backfill failed:", err)),
+      );
+    }
     latestMoment = {
       id: latestMomentRow.id,
       slug: latestMomentRow.slug,
-      html: rendered.html,
+      html,
       location: latestMomentRow.location,
       images: parseJsonArray(latestMomentRow.images),
       likeCount: latestMomentRow.likeCount,
@@ -217,6 +261,11 @@ export type PublicPostsResponse = {
   pagination: PaginationMeta;
   categories: string[];
   tags: string[];
+  filters: {
+    category: string | null;
+    tag: string | null;
+    q: string | null;
+  };
 };
 
 export const getPostsFn = createServerFn({ method: "GET" })
@@ -291,6 +340,11 @@ export const getPostsFn = createServerFn({ method: "GET" })
       pagination: { page: safePage, pageSize, total, totalPages },
       categories: [...categorySet].sort((a, b) => a.localeCompare(b, "zh-CN")),
       tags: [...tagSet].sort((a, b) => a.localeCompare(b, "zh-CN")),
+      filters: {
+        category: category?.trim() || null,
+        tag: tag?.trim() || null,
+        q: q?.trim() || null,
+      },
     };
   });
 
@@ -310,13 +364,70 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
       throw notFound();
     }
 
-    const [rendered, orderedPosts, commentRows] = await Promise.all([
-      renderMarkdown(post.contentMd),
+    const effectiveTimeExpr = sql<number>`coalesce(${posts.publishedAt}, ${posts.createdAt})`;
+    const anchorTime = Math.floor((post.publishedAt ?? post.createdAt).getTime() / 1000);
+    const anchorCreated = Math.floor(post.createdAt.getTime() / 1000);
+
+    const renderPromise =
+      post.contentHtml !== null && post.tocJson !== null
+        ? Promise.resolve({
+            html: post.contentHtml,
+            toc: parseTocJson(post.tocJson),
+            readingTime: post.readingTime ?? 1,
+            fromCache: true,
+          })
+        : (async () => {
+            const { renderMarkdown } = await import("../markdown/render");
+            const rendered = await renderMarkdown(post.contentMd);
+            return { ...rendered, fromCache: false };
+          })();
+
+    const [rendered, newer, older, commentRows, candidateRows] = await Promise.all([
+      renderPromise,
       db
-        .select({ id: posts.id, title: posts.title, slug: posts.slug })
+        .select({ title: posts.title, slug: posts.slug })
         .from(posts)
-        .where(eq(posts.status, "published"))
-        .orderBy(desc(posts.publishedAt), desc(posts.createdAt)),
+        .where(
+          and(
+            eq(posts.status, "published"),
+            ne(posts.id, post.id),
+            or(
+              sql`${effectiveTimeExpr} > ${anchorTime}`,
+              and(
+                sql`${effectiveTimeExpr} = ${anchorTime}`,
+                or(
+                  sql`${posts.createdAt} > ${anchorCreated}`,
+                  and(sql`${posts.createdAt} = ${anchorCreated}`, sql`${posts.id} > ${post.id}`),
+                ),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(effectiveTimeExpr), asc(posts.createdAt), asc(posts.id))
+        .limit(1)
+        .get(),
+      db
+        .select({ title: posts.title, slug: posts.slug })
+        .from(posts)
+        .where(
+          and(
+            eq(posts.status, "published"),
+            ne(posts.id, post.id),
+            or(
+              sql`${effectiveTimeExpr} < ${anchorTime}`,
+              and(
+                sql`${effectiveTimeExpr} = ${anchorTime}`,
+                or(
+                  sql`${posts.createdAt} < ${anchorCreated}`,
+                  and(sql`${posts.createdAt} = ${anchorCreated}`, sql`${posts.id} < ${post.id}`),
+                ),
+              ),
+            ),
+          ),
+        )
+        .orderBy(desc(effectiveTimeExpr), desc(posts.createdAt), desc(posts.id))
+        .limit(1)
+        .get(),
       db
         .select({
           id: comments.id,
@@ -338,7 +449,36 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
           ),
         )
         .orderBy(asc(comments.createdAt)),
+      db
+        .select({
+          id: posts.id,
+          title: posts.title,
+          slug: posts.slug,
+          category: posts.category,
+          tags: posts.tags,
+          readingTime: posts.readingTime,
+          publishedAt: posts.publishedAt,
+          createdAt: posts.createdAt,
+        })
+        .from(posts)
+        .where(and(eq(posts.status, "published"), ne(posts.id, post.id)))
+        .orderBy(desc(effectiveTimeExpr), desc(posts.createdAt))
+        .limit(60),
     ]);
+
+    if (!rendered.fromCache) {
+      waitUntil(
+        db
+          .update(posts)
+          .set({
+            contentHtml: rendered.html,
+            tocJson: JSON.stringify(rendered.toc),
+            readingTime: post.readingTime ?? rendered.readingTime,
+          })
+          .where(eq(posts.id, post.id))
+          .catch((err) => console.warn("[PostCache] backfill failed:", err)),
+      );
+    }
 
     // 异步去重递增浏览量（10 分钟内同一访客不重复累加）
     const ipHash = await hashIp(getClientIp(request));
@@ -357,11 +497,6 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
         }
       })(),
     );
-
-    const currentIdx = orderedPosts.findIndex((item) => item.id === post.id);
-    const newer = currentIdx > 0 ? orderedPosts[currentIdx - 1] : undefined;
-    const older =
-      currentIdx >= 0 && currentIdx < orderedPosts.length - 1 ? orderedPosts[currentIdx + 1] : undefined;
 
     const nodeMap = new Map<string, CommentNode>();
     const topLevel: CommentNode[] = [];
@@ -394,13 +529,47 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
 
     topLevel.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
+    const postTags = parseJsonArray(post.tags);
+    const postTagSet = new Set(postTags.map((t) => t.toLowerCase()));
+    const relatedPosts: RelatedPostItem[] = candidateRows
+      .map((candidate) => {
+        const candTags = parseJsonArray(candidate.tags);
+        let score = 0;
+        if (post.category && candidate.category === post.category) {
+          score += 3;
+        }
+        for (const t of candTags) {
+          if (postTagSet.has(t.toLowerCase())) {
+            score += 2;
+          }
+        }
+        const timestamp = (candidate.publishedAt ?? candidate.createdAt).getTime();
+        return { candidate, score, timestamp };
+      })
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score || b.timestamp - a.timestamp)
+      .slice(0, 3)
+      .map(({ candidate }) => ({
+        id: candidate.id,
+        title: candidate.title,
+        slug: candidate.slug,
+        category: candidate.category,
+        readingTime: candidate.readingTime ?? 1,
+        publishedAt: candidate.publishedAt ? candidate.publishedAt.toISOString() : null,
+        createdAt: candidate.createdAt.toISOString(),
+      }));
+
     return {
       id: post.id,
       title: post.title,
       slug: post.slug,
       summary: post.summary ? stripMarkdownExcerpt(post.summary, 200) : null,
+      seoDescription: post.summary
+        ? stripMarkdownExcerpt(post.summary, 160)
+        : stripMarkdownExcerpt(post.contentMd, 160),
+      wordCount: countMarkdownWords(post.contentMd),
       cover: post.cover,
-      tags: parseJsonArray(post.tags),
+      tags: postTags,
       category: post.category,
       readingTime: post.readingTime ?? rendered.readingTime,
       viewCount: post.viewCount,
@@ -411,6 +580,7 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
       toc: rendered.toc,
       prev: older ? { title: older.title, slug: older.slug } : null,
       next: newer ? { title: newer.title, slug: newer.slug } : null,
+      relatedPosts,
       comments: topLevel,
     };
   });
@@ -445,13 +615,30 @@ export const getMomentsFn = createServerFn({ method: "GET" })
       for (const row of likedRows) likedSet.add(row.momentId);
     }
 
+    if (context.user || likedSet.size > 0) {
+      setResponseHeader("Cache-Control", "private, no-cache");
+      setResponseHeader("Vary", "Cookie");
+    }
+
     const items = await Promise.all(
       rows.map(async (row) => {
-        const rendered = await renderMarkdown(row.contentMd);
+        let html = row.contentHtml;
+        if (html === null) {
+          const { renderMarkdown } = await import("../markdown/render");
+          const rendered = await renderMarkdown(row.contentMd);
+          html = rendered.html;
+          waitUntil(
+            context.db
+              .update(moments)
+              .set({ contentHtml: html })
+              .where(eq(moments.id, row.id))
+              .catch((err) => console.warn("[MomentCache] backfill failed:", err)),
+          );
+        }
         return {
           id: row.id,
           slug: row.slug,
-          html: rendered.html,
+          html,
           location: row.location,
           images: parseJsonArray(row.images),
           likeCount: row.likeCount,
@@ -768,13 +955,32 @@ export const getPageBySlugFn = createServerFn({ method: "GET" })
       throw notFound();
     }
 
-    const rendered = await renderMarkdown(row.contentMd);
+    let html = row.contentHtml;
+    let toc = row.tocJson !== null ? parseTocJson(row.tocJson) : null;
+    if (html === null || toc === null) {
+      const { renderMarkdown } = await import("../markdown/render");
+      const rendered = await renderMarkdown(row.contentMd);
+      html = rendered.html;
+      toc = rendered.toc;
+      waitUntil(
+        db
+          .update(pages)
+          .set({
+            contentHtml: html,
+            tocJson: JSON.stringify(toc),
+          })
+          .where(eq(pages.id, row.id))
+          .catch((err) => console.warn("[PageCache] backfill failed:", err)),
+      );
+    }
+
     return {
       id: row.id,
       slug: row.slug,
       title: row.title,
-      html: rendered.html,
-      toc: rendered.toc,
+      summary: stripMarkdownExcerpt(row.contentMd, 160),
+      html,
+      toc,
       updatedAt: row.updatedAt.toISOString(),
     };
   });

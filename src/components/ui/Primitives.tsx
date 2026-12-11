@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
@@ -169,12 +170,64 @@ export function Pagination({
   page,
   totalPages,
   onPageChange,
+  linkTo,
+  getLinkSearch,
 }: {
   page: number;
   totalPages: number;
-  onPageChange: (nextPage: number) => void;
+  onPageChange?: (nextPage: number) => void;
+  linkTo?: "/blog" | "/moments";
+  getLinkSearch?: (nextPage: number) => Record<string, string | number | undefined>;
 }) {
   if (totalPages <= 1) return null;
+
+  const linkClass =
+    "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]";
+  const disabledClass =
+    "inline-flex h-8 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] opacity-50";
+
+  if (linkTo && getLinkSearch) {
+    return (
+      <nav aria-label="分页导航" className="mt-8 flex items-center justify-center gap-2">
+        {page <= 1 ? (
+          <span aria-disabled="true" className={disabledClass}>
+            <ChevronLeft className="h-4 w-4" />
+            上一页
+          </span>
+        ) : (
+          <Link
+            to={linkTo as "/blog"}
+            search={getLinkSearch(page - 1) as never}
+            rel="prev"
+            className={linkClass}
+          >
+            <ChevronLeft className="h-4 w-4" />
+            上一页
+          </Link>
+        )}
+        <span className="px-3 font-mono text-xs text-[var(--muted)]">
+          {page} / {totalPages}
+        </span>
+        {page >= totalPages ? (
+          <span aria-disabled="true" className={disabledClass}>
+            下一页
+            <ChevronRight className="h-4 w-4" />
+          </span>
+        ) : (
+          <Link
+            to={linkTo as "/blog"}
+            search={getLinkSearch(page + 1) as never}
+            rel="next"
+            className={linkClass}
+          >
+            下一页
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+        )}
+      </nav>
+    );
+  }
+
   return (
     <div className="mt-8 flex items-center justify-center gap-2">
       <Button
@@ -182,7 +235,7 @@ export function Pagination({
         variant="secondary"
         size="sm"
         disabled={page <= 1}
-        onClick={() => onPageChange(page - 1)}
+        onClick={() => onPageChange?.(page - 1)}
       >
         <ChevronLeft className="h-4 w-4" />
         上一页
@@ -195,7 +248,7 @@ export function Pagination({
         variant="secondary"
         size="sm"
         disabled={page >= totalPages}
-        onClick={() => onPageChange(page + 1)}
+        onClick={() => onPageChange?.(page + 1)}
       >
         下一页
         <ChevronRight className="h-4 w-4" />

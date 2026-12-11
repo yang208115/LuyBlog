@@ -35,12 +35,20 @@ export type SiteConfig = {
 
 const LEGACY_PLACEHOLDER_URLS = new Set(["https://dmoe.cc/random.php", "http://dmoe.cc/random.php"]);
 const LEGACY_DEMO_URLS = new Set(["https://edge.nekro.ai", "http://edge.nekro.ai"]);
+const LEGACY_HERO_MAP: Record<string, string> = {
+  "/anime-day-studio.png": "/anime-day-studio.webp",
+  "/anime-night-studio.png": "/anime-night-studio.webp",
+};
 
 function sanitizeLegacyUrl(value: unknown, legacySet: Set<string>, fallback: string): string {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
   if (!trimmed || legacySet.has(trimmed)) return fallback;
   return trimmed;
+}
+
+function upgradeLegacyHeroUrl(value: string): string {
+  return LEGACY_HERO_MAP[value] ?? value;
 }
 
 export const defaultSiteConfig: SiteConfig = {
@@ -53,8 +61,8 @@ export const defaultSiteConfig: SiteConfig = {
   navSuffix: "の",
   navAfter: "小窝",
   avatarUrl: "https://avatars.githubusercontent.com/u/132762661?v=4",
-  heroImage: "/anime-night-studio.png",
-  heroImageLight: "/anime-day-studio.png",
+  heroImage: "/anime-night-studio.webp",
+  heroImageLight: "/anime-day-studio.webp",
   defaultPostCover: "",
   social: {
     github: "https://github.com/yang208115",
@@ -89,12 +97,13 @@ export function normalizeSiteConfig(value: unknown): SiteConfig {
     ? source.bgImages.map((item) => sanitizeLegacyUrl(item, LEGACY_PLACEHOLDER_URLS, "")).filter(Boolean)
     : [];
 
-  const heroImageCandidate =
+  const heroImageCandidate = upgradeLegacyHeroUrl(
     typeof source.heroImage === "string"
       ? sanitizeLegacyUrl(source.heroImage, LEGACY_PLACEHOLDER_URLS, "")
-      : legacyBgImages[0] || defaultSiteConfig.heroImage;
+      : legacyBgImages[0] || defaultSiteConfig.heroImage,
+  );
 
-  const heroImageLightCandidate =
+  const heroImageLightCandidate = upgradeLegacyHeroUrl(
     typeof source.heroImageLight === "string"
       ? sanitizeLegacyUrl(source.heroImageLight, LEGACY_PLACEHOLDER_URLS, "")
       : heroImageCandidate === ""
@@ -103,7 +112,8 @@ export function normalizeSiteConfig(value: unknown): SiteConfig {
             typeof source.heroImage !== "string" ||
             heroImageCandidate.includes("anime-night-studio")
           ? defaultSiteConfig.heroImageLight
-          : "";
+          : "",
+  );
 
   const icpRaw =
     source.icpConfig && typeof source.icpConfig === "object"

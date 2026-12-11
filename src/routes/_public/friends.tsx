@@ -6,6 +6,7 @@ import { TurnstileWidget } from "@/components/public/TurnstileWidget";
 import { Button, Card, EmptyState, Input, Modal, Textarea } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { applyFriendLinkFn, getFriendLinksFn } from "@/server/functions/public";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
 
 function extractHost(url: string): string {
   try {
@@ -47,9 +48,18 @@ function FriendAvatar({ src, name }: { src: string | null; name: string }) {
 
 export const Route = createFileRoute("/_public/friends")({
   loader: () => getFriendLinksFn(),
-  head: () => ({
-    meta: [{ title: "友链 - 运阳的小窝" }],
-  }),
+  head: ({ matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    return buildSeoHead({
+      title: `友链 - ${siteConfig.title}`,
+      ogTitle: `友邻名录 - ${siteConfig.title}`,
+      description: `${siteConfig.title} 的友情链接与独立博客邻居名录，欢迎同频站点交换友链。`,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/friends",
+      image: resolveDefaultOgImage(siteConfig),
+    });
+  },
   component: FriendsPage,
 });
 

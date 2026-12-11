@@ -1,4 +1,4 @@
-import { createFileRoute, useLoaderData, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useLoaderData, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Heart, ImageOff, Link2, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,8 +9,9 @@ import { Card, EmptyState, Pagination } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { getMomentsFn, toggleMomentLikeFn } from "@/server/functions/public";
 import { formatDateCN } from "@/shared/date";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
 
-function MomentImageCard({ src, onOpen }: { src: string; onOpen: () => void }) {
+function MomentImageCard({ src, alt, onOpen }: { src: string; alt: string; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
@@ -39,8 +40,9 @@ function MomentImageCard({ src, onOpen }: { src: string; onOpen: () => void }) {
       <img
         ref={imgRef}
         src={src}
-        alt=""
+        alt={alt}
         loading="lazy"
+        decoding="async"
         onError={() => setFailed(true)}
         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
       />
@@ -56,16 +58,27 @@ export const Route = createFileRoute("/_public/moments")({
   validateSearch: MomentsSearchSchema,
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => getMomentsFn({ data: { page: deps.page ?? 1, pageSize: 12 } }),
-  head: () => ({
-    meta: [{ title: "瞬间 - 运阳的小窝" }],
-  }),
+  head: ({ loaderData, matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const page = loaderData?.pagination.page ?? 1;
+    const baseTitle = "生活瞬间";
+    return buildSeoHead({
+      title: `${baseTitle}${page > 1 ? ` (第 ${page} 页)` : ""} - ${siteConfig.title}`,
+      ogTitle: baseTitle,
+      description: `${siteConfig.authorName} 在 ${siteConfig.title} 的日常切片、随手记与现场想法。`,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/moments",
+      canonicalQuery: page > 1 ? { page } : undefined,
+      image: resolveDefaultOgImage(siteConfig),
+    });
+  },
   component: MomentsPage,
 });
 
 function MomentsPage() {
   const data = Route.useLoaderData();
   const bootstrap = useLoaderData({ from: "/_public" });
-  const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const { toast } = useToast();
   const toggleLike = useServerFn(toggleMomentLikeFn);
@@ -148,7 +161,10 @@ function MomentsPage() {
                       </p>
                     </div>
                   </div>
-                  <time className="font-mono text-xs text-[var(--muted-soft)] tabular-nums">
+                  <time
+                    dateTime={moment.publishedAt || moment.createdAt}
+                    className="font-mono text-xs text-[var(--muted-soft)] tabular-nums"
+                  >
                     {formatDateCN(moment.publishedAt || moment.createdAt)}
                   </time>
                 </header>
@@ -172,6 +188,7 @@ function MomentsPage() {
                       <MomentImageCard
                         key={`${moment.id}-${src}`}
                         src={src}
+                        alt={`${bootstrap.siteConfig.authorName}的生活瞬间配图${moment.location ? `（${moment.location}）` : ""} #${idx + 1}`}
                         onOpen={() => {
                           setLightboxImages(moment.images);
                           setLightboxIndex(idx);
@@ -213,7 +230,8 @@ function MomentsPage() {
       <Pagination
         page={data.pagination.page}
         totalPages={data.pagination.totalPages}
-        onPageChange={(nextPage) => void navigate({ search: { page: nextPage > 1 ? nextPage : undefined } })}
+        linkTo="/moments"
+        getLinkSearch={(nextPage) => ({ page: nextPage > 1 ? nextPage : undefined })}
       />
 
       <ImageLightbox

@@ -50,13 +50,13 @@ describe("security validators", () => {
     expect("aiConfig" in normalized).toBe(false);
     expect(normalized.defaultPostCover).toBe("");
     expect(normalized.social.demo).toBe("");
-    expect(normalized.heroImage).toBe("/anime-night-studio.png");
-    expect(normalized.heroImageLight).toBe("/anime-day-studio.png");
+    expect(normalized.heroImage).toBe("/anime-night-studio.webp");
+    expect(normalized.heroImageLight).toBe("/anime-day-studio.webp");
   });
 
   it("handles heroImageLight inference and explicit empty override", () => {
     expect(
-      normalizeSiteConfig({ heroImage: "/anime-night-studio.png", heroImageLight: "" }).heroImageLight,
+      normalizeSiteConfig({ heroImage: "/anime-night-studio.webp", heroImageLight: "" }).heroImageLight,
     ).toBe("");
     expect(normalizeSiteConfig({ heroImage: "https://example.com/custom-hero.png" }).heroImageLight).toBe("");
     expect(normalizeSiteConfig({ heroImage: "" }).heroImageLight).toBe("");

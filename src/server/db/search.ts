@@ -1,5 +1,5 @@
 import { and, desc, eq, like, or, sql } from "drizzle-orm";
-import { stripMarkdownExcerpt } from "../markdown/render";
+import { stripMarkdownExcerpt } from "../markdown/text";
 import type { AppDatabase } from "./index";
 import { friendLinks, moments, pages, posts, projects } from "./schema";
 

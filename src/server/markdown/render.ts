@@ -10,28 +10,14 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { createHighlighterCore, type HighlighterCore } from "shiki/core";
+import { createHighlighterCore, type HighlighterCore, type LanguageRegistration } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import langBash from "shiki/langs/bash.mjs";
-import langCss from "shiki/langs/css.mjs";
-import langDiff from "shiki/langs/diff.mjs";
-import langDockerfile from "shiki/langs/dockerfile.mjs";
-import langGo from "shiki/langs/go.mjs";
-import langHtml from "shiki/langs/html.mjs";
-import langJavascript from "shiki/langs/javascript.mjs";
-import langJson from "shiki/langs/json.mjs";
-import langJsx from "shiki/langs/jsx.mjs";
-import langMarkdown from "shiki/langs/markdown.mjs";
-import langPython from "shiki/langs/python.mjs";
-import langRust from "shiki/langs/rust.mjs";
-import langSql from "shiki/langs/sql.mjs";
-import langToml from "shiki/langs/toml.mjs";
-import langTsx from "shiki/langs/tsx.mjs";
-import langTypescript from "shiki/langs/typescript.mjs";
-import langYaml from "shiki/langs/yaml.mjs";
 import themeGithubLight from "shiki/themes/github-light.mjs";
 import themeTokyoNight from "shiki/themes/tokyo-night.mjs";
 import { unified } from "unified";
+import { calculateReadingTime, countMarkdownWords, stripMarkdownExcerpt } from "./text";
+
+export { calculateReadingTime, countMarkdownWords, stripMarkdownExcerpt };
 
 export type TocItem = {
   id: string;
@@ -77,35 +63,66 @@ const SUPPORTED_LANGS = new Set([
   "diff",
 ]);
 
+type ShikiLangModule = {
+  default: LanguageRegistration | LanguageRegistration[];
+};
+
+const LANG_LOADERS: Record<string, () => Promise<ShikiLangModule>> = {
+  typescript: () => import("shiki/langs/typescript.mjs"),
+  tsx: () => import("shiki/langs/tsx.mjs"),
+  javascript: () => import("shiki/langs/javascript.mjs"),
+  jsx: () => import("shiki/langs/jsx.mjs"),
+  python: () => import("shiki/langs/python.mjs"),
+  bash: () => import("shiki/langs/bash.mjs"),
+  json: () => import("shiki/langs/json.mjs"),
+  yaml: () => import("shiki/langs/yaml.mjs"),
+  sql: () => import("shiki/langs/sql.mjs"),
+  html: () => import("shiki/langs/html.mjs"),
+  css: () => import("shiki/langs/css.mjs"),
+  markdown: () => import("shiki/langs/markdown.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
+  go: () => import("shiki/langs/go.mjs"),
+  dockerfile: () => import("shiki/langs/dockerfile.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
+  diff: () => import("shiki/langs/diff.mjs"),
+};
+
 let highlighterPromise: Promise<HighlighterCore> | null = null;
+const loadedLangPromises = new Map<string, Promise<void>>();
 
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
       themes: [themeGithubLight, themeTokyoNight],
-      langs: [
-        langTypescript,
-        langTsx,
-        langJavascript,
-        langJsx,
-        langPython,
-        langBash,
-        langJson,
-        langYaml,
-        langSql,
-        langHtml,
-        langCss,
-        langMarkdown,
-        langRust,
-        langGo,
-        langDockerfile,
-        langToml,
-        langDiff,
-      ],
+      langs: [],
       engine: createJavaScriptRegexEngine(),
     });
   }
   return highlighterPromise;
+}
+
+async function ensureLanguagesLoaded(highlighter: HighlighterCore, langs: Set<string>): Promise<void> {
+  const loaded = new Set(highlighter.getLoadedLanguages());
+  const tasks: Promise<void>[] = [];
+  for (const lang of langs) {
+    if (loaded.has(lang)) continue;
+    let task = loadedLangPromises.get(lang);
+    if (!task) {
+      const loader = LANG_LOADERS[lang];
+      if (!loader) continue;
+      task = loader()
+        .then((mod) => highlighter.loadLanguage(mod.default))
+        .catch((err) => {
+          loadedLangPromises.delete(lang);
+          throw err;
+        });
+      loadedLangPromises.set(lang, task);
+    }
+    tasks.push(task);
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
 }
 
 export const markdownSanitizeSchema: SanitizeOptions = {
@@ -129,7 +146,16 @@ export const markdownSanitizeSchema: SanitizeOptions = {
       ...(defaultSchema.attributes?.code ?? []),
       ["className", /^language-[a-z0-9-]+$/i, "math-inline", "math-display"],
     ],
-    img: [...(defaultSchema.attributes?.img ?? []), "src", "alt", "width", "height", "title", "loading"],
+    img: [
+      ...(defaultSchema.attributes?.img ?? []),
+      "src",
+      "alt",
+      "width",
+      "height",
+      "title",
+      "loading",
+      "decoding",
+    ],
     a: [...(defaultSchema.attributes?.a ?? []), "target", "rel"],
     video: [
       "src",
@@ -315,10 +341,36 @@ function createMermaidBlock(codeText: string): Element {
   };
 }
 
+function collectCodeLanguages(parentChildren: ElementContent[], langs: Set<string>): void {
+  for (const node of parentChildren) {
+    if (!isElement(node)) continue;
+    if (node.tagName === "pre") {
+      const codeChild = node.children.find((c): c is Element => isElement(c) && c.tagName === "code");
+      if (codeChild) {
+        const classNames = Array.isArray(codeChild.properties?.className)
+          ? codeChild.properties.className.map(String)
+          : [];
+        const langClass = classNames.find((c) => c.startsWith("language-"));
+        const rawLang = langClass ? langClass.slice("language-".length) : "";
+        if (rawLang.toLowerCase() !== "mermaid") {
+          const normalized = normalizeLanguage(rawLang);
+          if (normalized !== "text") {
+            langs.add(normalized);
+          }
+        }
+      }
+      continue;
+    }
+    if (node.children.length > 0) {
+      collectCodeLanguages(node.children, langs);
+    }
+  }
+}
+
 function walkAndTransform(
   parentChildren: ElementContent[],
   toc: TocItem[],
-  highlighter: HighlighterCore,
+  highlighter: HighlighterCore | null,
 ): void {
   for (let i = 0; i < parentChildren.length; i += 1) {
     const node = parentChildren[i];
@@ -355,7 +407,7 @@ function walkAndTransform(
         const normalizedLang = normalizeLanguage(rawLang);
 
         let preElement: Element;
-        if (normalizedLang === "text") {
+        if (normalizedLang === "text" || !highlighter) {
           preElement = {
             type: "element",
             tagName: "pre",
@@ -387,6 +439,17 @@ function walkAndTransform(
       }
     }
 
+    if (node.tagName === "img") {
+      node.properties ??= {};
+      if (!node.properties.loading) {
+        node.properties.loading = "lazy";
+      }
+      if (!node.properties.decoding) {
+        node.properties.decoding = "async";
+      }
+      continue;
+    }
+
     if (node.tagName === "table") {
       if (node.children.length > 0) {
         walkAndTransform(node.children, toc, highlighter);
@@ -406,35 +469,7 @@ function walkAndTransform(
   }
 }
 
-export function calculateReadingTime(markdown: string): number {
-  const plain = markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .trim();
-  const cjkCount = (plain.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? []).length;
-  const nonCjk = plain.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ");
-  const wordCount = (nonCjk.match(/[a-zA-Z0-9_]+/g) ?? []).length;
-  const minutes = Math.ceil(cjkCount / 350 + wordCount / 220);
-  return Math.max(1, minutes);
-}
-
-export function stripMarkdownExcerpt(markdown: string, maxLength = 160): string {
-  const text = markdown
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/[#>*_~\-|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength).trim()}…`;
-}
-
 export async function renderMarkdown(markdown: string): Promise<RenderedMarkdown> {
-  const highlighter = await getHighlighter();
   const toc: TocItem[] = [];
 
   const processor = unified()
@@ -447,8 +482,16 @@ export async function renderMarkdown(markdown: string): Promise<RenderedMarkdown
     .use(rehypeSanitize, markdownSanitizeSchema)
     .use(rehypeSlug)
     .use(rehypeKatex, { strict: false, throwOnError: false })
-    .use(() => (tree: Root) => {
-      walkAndTransform(tree.children as ElementContent[], toc, highlighter);
+    .use(() => async (tree: Root) => {
+      const children = tree.children as ElementContent[];
+      const neededLangs = new Set<string>();
+      collectCodeLanguages(children, neededLangs);
+      let highlighter: HighlighterCore | null = null;
+      if (neededLangs.size > 0) {
+        highlighter = await getHighlighter();
+        await ensureLanguagesLoaded(highlighter, neededLangs);
+      }
+      walkAndTransform(children, toc, highlighter);
     })
     .use(rehypeStringify);
 

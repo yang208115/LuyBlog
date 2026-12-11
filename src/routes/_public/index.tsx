@@ -4,13 +4,50 @@ import { useEffect, useRef, useState } from "react";
 import { ArticleHtml } from "@/components/public/ArticleHtml";
 import { getHomeDataFn } from "@/server/functions/public";
 import { formatShortDateCN } from "@/shared/date";
+import {
+  buildPersonJsonLd,
+  buildSeoHead,
+  buildWebsiteJsonLd,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+} from "@/shared/seo";
 
 export const Route = createFileRoute("/_public/")({
   loader: () => getHomeDataFn(),
+  head: ({ matches }) => {
+    const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const title = siteConfig.subtitle ? `${siteConfig.title} - ${siteConfig.subtitle}` : siteConfig.title;
+    return buildSeoHead({
+      title,
+      ogTitle: siteConfig.title,
+      description: siteConfig.bio || siteConfig.subtitle,
+      siteName: siteConfig.title,
+      siteUrl,
+      canonicalPath: "/",
+      image: resolveDefaultOgImage(siteConfig),
+      jsonLd: [buildWebsiteJsonLd(siteConfig, siteUrl), buildPersonJsonLd(siteConfig, siteUrl)],
+    });
+  },
   component: HomePage,
 });
 
-function HeroArtworkLayer({ src, fallbackSrc, alt }: { src: string; fallbackSrc: string; alt: string }) {
+function HeroArtworkLayer({
+  src,
+  fallbackSrc,
+  alt,
+  width,
+  height,
+  priority = false,
+  lazy = false,
+}: {
+  src: string;
+  fallbackSrc: string;
+  alt: string;
+  width?: number;
+  height?: number;
+  priority?: boolean;
+  lazy?: boolean;
+}) {
   const [prevSrc, setPrevSrc] = useState(src);
   const [stage, setStage] = useState<"primary" | "fallback" | "none">(src ? "primary" : "none");
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -54,6 +91,11 @@ function HeroArtworkLayer({ src, fallbackSrc, alt }: { src: string; fallbackSrc:
       ref={imgRef}
       src={activeSrc}
       alt={alt}
+      width={width}
+      height={height}
+      loading={lazy ? "lazy" : "eager"}
+      decoding="async"
+      fetchPriority={priority ? "high" : "auto"}
       onError={handleImageError}
       className="h-full w-full object-cover object-[72%_center] transition-transform duration-700 group-hover:scale-[1.02]"
     />
@@ -77,19 +119,36 @@ function HeroIllustrationCard({
     <div className="group relative h-full min-h-[260px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] transition-colors duration-300 sm:min-h-[320px] lg:min-h-[370px] dark:border-[var(--border-strong)] dark:bg-[#14192d]">
       {isPaired ? (
         <>
-          <div className="pointer-events-auto absolute inset-0 opacity-100 transition-opacity duration-500 dark:pointer-events-none dark:opacity-0">
-            <HeroArtworkLayer src={effectiveLightSrc} fallbackSrc="/anime-day-studio.png" alt={title} />
+          <div className="absolute inset-0 block dark:hidden">
+            <HeroArtworkLayer
+              src={effectiveLightSrc}
+              fallbackSrc="/anime-day-studio.webp"
+              alt={title}
+              width={1376}
+              height={768}
+              priority
+            />
           </div>
-          <div className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 dark:pointer-events-auto dark:opacity-100">
-            <HeroArtworkLayer src={effectiveDarkSrc} fallbackSrc="/anime-night-studio.png" alt={title} />
+          <div className="absolute inset-0 hidden dark:block">
+            <HeroArtworkLayer
+              src={effectiveDarkSrc}
+              fallbackSrc="/anime-night-studio.webp"
+              alt={title}
+              width={1376}
+              height={774}
+              lazy
+            />
           </div>
         </>
       ) : (
         <div className="absolute inset-0">
           <HeroArtworkLayer
             src={effectiveLightSrc || effectiveDarkSrc}
-            fallbackSrc={lightSrc ? "/anime-day-studio.png" : "/anime-night-studio.png"}
+            fallbackSrc={lightSrc ? "/anime-day-studio.webp" : "/anime-night-studio.webp"}
             alt={title}
+            width={1376}
+            height={768}
+            priority
           />
         </div>
       )}
@@ -309,9 +368,12 @@ function HomePage() {
                         <span aria-hidden="true">·</span>
                       </>
                     )}
-                    <span className="font-mono tabular-nums">
+                    <time
+                      dateTime={heroLead.publishedAt || heroLead.createdAt}
+                      className="font-mono tabular-nums"
+                    >
                       {formatShortDateCN(heroLead.publishedAt || heroLead.createdAt)}
-                    </span>
+                    </time>
                     <span aria-hidden="true">·</span>
                     <span>{heroLead.readingTime} 分钟阅读</span>
                     <span aria-hidden="true">·</span>
@@ -382,7 +444,9 @@ function HomePage() {
                   </div>
                   <div className="flex shrink-0 items-center gap-3 pl-9 font-mono text-xs text-[var(--muted-soft)] tabular-nums sm:pl-0">
                     <span>{post.readingTime}m</span>
-                    <span>{formatShortDateCN(post.publishedAt || post.createdAt)}</span>
+                    <time dateTime={post.publishedAt || post.createdAt}>
+                      {formatShortDateCN(post.publishedAt || post.createdAt)}
+                    </time>
                   </div>
                 </Link>
               ))}
@@ -427,9 +491,12 @@ function HomePage() {
                 <div className="rounded-xl border border-[var(--border)] border-l-2 border-l-[var(--sakura)] bg-[var(--surface)] p-5 transition-colors group-hover:border-[var(--sakura)]/60">
                   <div className="mb-2.5 flex items-center justify-between font-mono text-[11px] text-[var(--muted-soft)]">
                     <span>{data.latestMoment.location || "随手记"}</span>
-                    <span className="tabular-nums">
+                    <time
+                      dateTime={data.latestMoment.publishedAt || data.latestMoment.createdAt}
+                      className="tabular-nums"
+                    >
                       {formatShortDateCN(data.latestMoment.publishedAt || data.latestMoment.createdAt)}
-                    </span>
+                    </time>
                   </div>
                   <div className="line-clamp-5 text-sm leading-relaxed text-[var(--ink)] [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
                     <ArticleHtml html={data.latestMoment.html} />
