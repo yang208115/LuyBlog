@@ -8,6 +8,7 @@ import {
   getPublicSeoContext,
   resolveDefaultOgImage,
 } from "@/shared/seo";
+import { getSsrHtml } from "@/shared/ssrHtml";
 
 const FALLBACK_ABOUT_HTML = `
 <h2>你好，我是运阳</h2>
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/_public/about")({
 
 function AboutPage() {
   const page = Route.useLoaderData();
+  const pageHtml = page ? (page.html ?? getSsrHtml(`page:${page.id}`)) : FALLBACK_ABOUT_HTML;
 
   return (
     <div className="mx-auto max-w-3xl editorial-enter space-y-8">
@@ -75,7 +77,7 @@ function AboutPage() {
       </header>
 
       <Card className="p-6 sm:p-9">
-        <ArticleHtml html={page?.html ?? FALLBACK_ABOUT_HTML} />
+        <ArticleHtml domId={page ? `page-body-${page.id}` : undefined} html={pageHtml} />
       </Card>
     </div>
   );

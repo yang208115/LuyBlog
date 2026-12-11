@@ -10,6 +10,7 @@ import {
   getPublicSeoContext,
   resolveDefaultOgImage,
 } from "@/shared/seo";
+import { getSsrHtml } from "@/shared/ssrHtml";
 
 export const Route = createFileRoute("/_public/$slug")({
   loader: ({ params }) => getPageBySlugFn({ data: { slug: params.slug } }),
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/_public/$slug")({
 
 function DynamicMarkdownPage() {
   const page = Route.useLoaderData();
+  const pageHtml = page.html ?? getSsrHtml(`page:${page.id}`);
 
   return (
     <div className="mx-auto max-w-5xl editorial-enter space-y-8">
@@ -73,7 +75,7 @@ function DynamicMarkdownPage() {
             </div>
           )}
           <Card className="min-w-0 p-6 sm:p-9">
-            <ArticleHtml html={page.html} />
+            <ArticleHtml domId={`page-body-${page.id}`} html={pageHtml} />
           </Card>
         </div>
 

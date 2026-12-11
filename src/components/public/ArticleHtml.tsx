@@ -2,7 +2,38 @@ import { useEffect, useRef } from "react";
 import { type ThemeMode, useTheme } from "@/components/ui/ThemeContext";
 import { renderMermaidDiagram } from "./mermaidClient";
 
-export function ArticleHtml({ html, className = "" }: { html: string; className?: string }) {
+const clientDomHtmlCache = new Map<string, string>();
+
+function resolveHtml(html: string | null, domId?: string): string {
+  if (html !== null) {
+    if (!import.meta.env.SSR && domId) {
+      clientDomHtmlCache.set(domId, html);
+    }
+    return html;
+  }
+  if (!import.meta.env.SSR && domId) {
+    const cached = clientDomHtmlCache.get(domId);
+    if (cached !== undefined) return cached;
+    const el = document.getElementById(domId);
+    if (el) {
+      const inner = el.innerHTML;
+      clientDomHtmlCache.set(domId, inner);
+      return inner;
+    }
+  }
+  return "";
+}
+
+export function ArticleHtml({
+  html,
+  domId,
+  className = "",
+}: {
+  html: string | null;
+  domId?: string;
+  className?: string;
+}) {
+  const effectiveHtml = resolveHtml(html, domId);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { theme } = useTheme();
 
@@ -48,7 +79,7 @@ export function ArticleHtml({ html, className = "" }: { html: string; className?
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.SSR || !html) return;
+    if (import.meta.env.SSR || !effectiveHtml) return;
     const root = containerRef.current;
     if (!root) return;
 
@@ -110,14 +141,15 @@ export function ArticleHtml({ html, className = "" }: { html: string; className?
     return () => {
       cancelled = true;
     };
-  }, [html, theme]);
+  }, [effectiveHtml, theme]);
 
   return (
     <div
       ref={containerRef}
+      id={domId}
       className={`prose-article ${className}`}
       // biome-ignore lint/security/noDangerouslySetInnerHtml: HTML is sanitized server-side via rehype-sanitize
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: effectiveHtml }}
     />
   );
 }

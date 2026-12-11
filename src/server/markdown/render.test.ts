@@ -36,6 +36,9 @@ describe("markdown rendering pipeline", () => {
     expect(result.html).toContain("code-block");
     expect(result.html).toContain("code-copy-btn");
     expect(result.html).toContain("shiki");
+    expect(result.html).toContain("<style>");
+    expect(result.html).toContain("sk-0");
+    expect(result.html).not.toContain('span style="--shiki-light');
   });
 
   it("computes reading time for CJK and English content", () => {

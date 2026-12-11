@@ -82,7 +82,7 @@ export type RelatedPostItem = {
 export type PublicPostDetail = PublicPostSummary & {
   seoDescription: string;
   wordCount: number;
-  html: string;
+  html: string | null;
   toc: TocItem[];
   prev: { title: string; slug: string } | null;
   next: { title: string; slug: string } | null;
@@ -126,7 +126,7 @@ export type PublicPageDto = {
   slug: string;
   title: string;
   summary: string;
-  html: string;
+  html: string | null;
   toc: TocItem[];
   updatedAt: string;
 };

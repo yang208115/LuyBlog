@@ -13,6 +13,7 @@ import {
   resolveDefaultOgImage,
   toAbsoluteUrl,
 } from "@/shared/seo";
+import { getSsrHtml } from "@/shared/ssrHtml";
 
 export const Route = createFileRoute("/_public/blog/$slug")({
   loader: ({ params }) => getPostBySlugFn({ data: { slug: params.slug } }),
@@ -96,6 +97,7 @@ export const Route = createFileRoute("/_public/blog/$slug")({
 function BlogDetailPage() {
   const post = Route.useLoaderData();
   const bootstrap = useLoaderData({ from: "/_public" });
+  const postHtml = post.html ?? getSsrHtml(`post:${post.id}`);
 
   return (
     <div className="mx-auto max-w-5xl editorial-enter">
@@ -189,7 +191,7 @@ function BlogDetailPage() {
                 <ArticleToc items={post.toc} />
               </div>
             )}
-            <ArticleHtml html={post.html} />
+            <ArticleHtml domId={`post-body-${post.id}`} html={postHtml} />
 
             {/* 相关文章推荐 */}
             {post.relatedPosts.length > 0 && (

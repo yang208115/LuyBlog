@@ -45,6 +45,7 @@ import { searchContent, syncSearchEntry } from "../db/search";
 import { countMarkdownWords, stripMarkdownExcerpt } from "../markdown/text";
 import { checkRateLimit, hashIp } from "../security/rateLimit";
 import { verifyTurnstileToken } from "../security/turnstile";
+import { isSsrDocumentRequest, setSsrHtml } from "../ssrHtmlStore";
 
 function parseJsonArray(value: string | null): string[] {
   if (!value) return [];
@@ -559,6 +560,11 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
         createdAt: candidate.createdAt.toISOString(),
       }));
 
+    const ssrDocument = isSsrDocumentRequest(request);
+    if (ssrDocument) {
+      setSsrHtml(`post:${post.id}`, rendered.html, request);
+    }
+
     return {
       id: post.id,
       title: post.title,
@@ -576,7 +582,7 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
       publishedAt: post.publishedAt ? post.publishedAt.toISOString() : null,
       createdAt: post.createdAt.toISOString(),
       updatedAt: post.updatedAt.toISOString(),
-      html: rendered.html,
+      html: ssrDocument ? null : rendered.html,
       toc: rendered.toc,
       prev: older ? { title: older.title, slug: older.slug } : null,
       next: newer ? { title: newer.title, slug: newer.slug } : null,
@@ -945,6 +951,7 @@ export const getPageBySlugFn = createServerFn({ method: "GET" })
   .validator(z.object({ slug: readableSlugSchema }))
   .handler(async ({ data }): Promise<PublicPageDto> => {
     const db = getDb();
+    const request = getRequest();
     const row = await db
       .select()
       .from(pages)
@@ -974,12 +981,17 @@ export const getPageBySlugFn = createServerFn({ method: "GET" })
       );
     }
 
+    const ssrDocument = isSsrDocumentRequest(request);
+    if (ssrDocument) {
+      setSsrHtml(`page:${row.id}`, html, request);
+    }
+
     return {
       id: row.id,
       slug: row.slug,
       title: row.title,
       summary: stripMarkdownExcerpt(row.contentMd, 160),
-      html,
+      html: ssrDocument ? null : html,
       toc,
       updatedAt: row.updatedAt.toISOString(),
     };

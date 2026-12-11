@@ -418,13 +418,13 @@ html[data-theme="dark"] .prose-article img[src*="simpleicons"] {
 }
 
 html[data-theme="light"] .shiki,
-html[data-theme="light"] .shiki span {
-  color: var(--shiki-light) !important;
+html[data-theme="light"] .shiki span[style*="--shiki-light"] {
+  color: var(--shiki-light);
 }
 
 html[data-theme="dark"] .shiki,
-html[data-theme="dark"] .shiki span {
-  color: var(--shiki-dark) !important;
+html[data-theme="dark"] .shiki span[style*="--shiki-dark"] {
+  color: var(--shiki-dark);
 }
 
 /* Mermaid 图表容器 */

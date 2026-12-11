@@ -367,10 +367,153 @@ function collectCodeLanguages(parentChildren: ElementContent[], langs: Set<strin
   }
 }
 
+type ShikiPaletteEntry = {
+  className: string;
+  light: string;
+  dark: string;
+  extra: string;
+};
+
+type ShikiPalette = Map<string, ShikiPaletteEntry>;
+
+const SAFE_HEX_COLOR = /^#[0-9a-f]{3,8}$/i;
+const SAFE_EXTRA_STYLES: Record<string, RegExp> = {
+  "font-style": /^(italic|normal|oblique)$/i,
+  "font-weight": /^(bold|normal|[1-9]00)$/i,
+  "text-decoration": /^(underline|line-through|none)$/i,
+};
+
+function parseShikiStyle(styleText: unknown): { light: string; dark: string; extra: string } {
+  if (typeof styleText !== "string" || !styleText) {
+    return { light: "", dark: "", extra: "" };
+  }
+  let light = "";
+  let dark = "";
+  const extraParts: string[] = [];
+  for (const decl of styleText.split(";")) {
+    const colonIdx = decl.indexOf(":");
+    if (colonIdx === -1) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const val = decl.slice(colonIdx + 1).trim();
+    if (!val) continue;
+    if (prop === "--shiki-light" && SAFE_HEX_COLOR.test(val)) {
+      light = val.toLowerCase();
+    } else if (prop === "--shiki-dark" && SAFE_HEX_COLOR.test(val)) {
+      dark = val.toLowerCase();
+    } else if (prop in SAFE_EXTRA_STYLES && SAFE_EXTRA_STYLES[prop]?.test(val)) {
+      extraParts.push(`${prop}:${val.toLowerCase()}`);
+    }
+  }
+  return { light, dark, extra: extraParts.sort().join(";") };
+}
+
+function getSingleSkClass(node: ElementContent): string | null {
+  if (!isElement(node) || node.tagName !== "span") return null;
+  const cls = node.properties?.className;
+  if (!Array.isArray(cls) || cls.length !== 1) return null;
+  const first = String(cls[0]);
+  return first.startsWith("sk-") ? first : null;
+}
+
+function mergeCompactNodes(nodes: ElementContent[]): ElementContent[] {
+  const merged: ElementContent[] = [];
+  for (const node of nodes) {
+    const prev = merged[merged.length - 1];
+    if (node.type === "text" && prev?.type === "text") {
+      prev.value += node.value;
+      continue;
+    }
+    const sk = getSingleSkClass(node);
+    if (sk && prev && getSingleSkClass(prev) === sk && isElement(node) && isElement(prev)) {
+      prev.children = mergeCompactNodes([...prev.children, ...node.children]);
+      continue;
+    }
+    merged.push(node);
+  }
+  return merged;
+}
+
+function compactShikiChildren(
+  children: ElementContent[],
+  defaultLight: string,
+  defaultDark: string,
+  palette: ShikiPalette,
+): ElementContent[] {
+  const out: ElementContent[] = [];
+  for (const child of children) {
+    if (!isElement(child)) {
+      out.push(child);
+      continue;
+    }
+    if (child.tagName === "span" && hasClass(child, "line")) {
+      out.push(...compactShikiChildren(child.children, defaultLight, defaultDark, palette));
+      continue;
+    }
+    const nested = compactShikiChildren(child.children, defaultLight, defaultDark, palette);
+    if (child.tagName === "span") {
+      const { light, dark, extra } = parseShikiStyle(child.properties?.style);
+      const isDefaultColor = (!light || light === defaultLight) && (!dark || dark === defaultDark) && !extra;
+      if (isDefaultColor) {
+        out.push(...nested);
+        continue;
+      }
+      const key = `${light}|${dark}|${extra}`;
+      let entry = palette.get(key);
+      if (!entry) {
+        entry = {
+          className: `sk-${palette.size}`,
+          light,
+          dark,
+          extra,
+        };
+        palette.set(key, entry);
+      }
+      out.push({
+        type: "element",
+        tagName: "span",
+        properties: { className: [entry.className] },
+        children: nested,
+      });
+      continue;
+    }
+    out.push({ ...child, children: nested });
+  }
+  return mergeCompactNodes(out);
+}
+
+function compactShikiPre(preElement: Element, palette: ShikiPalette): Element {
+  const preStyle = parseShikiStyle(preElement.properties?.style);
+  const defaultLight = preStyle.light || "#24292e";
+  const defaultDark = preStyle.dark || "#a9b1d6";
+
+  const codeChild = preElement.children.find((c): c is Element => isElement(c) && c.tagName === "code");
+  const compactedChildren: ElementContent[] = codeChild
+    ? [
+        {
+          type: "element",
+          tagName: "code",
+          properties: {},
+          children: compactShikiChildren(codeChild.children, defaultLight, defaultDark, palette),
+        },
+      ]
+    : compactShikiChildren(preElement.children, defaultLight, defaultDark, palette);
+
+  return {
+    type: "element",
+    tagName: "pre",
+    properties: {
+      className: ["shiki"],
+      style: `--shiki-light:${defaultLight};--shiki-dark:${defaultDark}`,
+    },
+    children: compactedChildren,
+  };
+}
+
 function walkAndTransform(
   parentChildren: ElementContent[],
   toc: TocItem[],
   highlighter: HighlighterCore | null,
+  palette: ShikiPalette,
 ): void {
   for (let i = 0; i < parentChildren.length; i += 1) {
     const node = parentChildren[i];
@@ -431,7 +574,7 @@ function walkAndTransform(
             defaultColor: false,
           });
           const shikiPre = shikiRoot.children.find((c): c is Element => isElement(c) && c.tagName === "pre");
-          preElement = shikiPre ?? node;
+          preElement = shikiPre ? compactShikiPre(shikiPre, palette) : node;
         }
 
         parentChildren[i] = createCopyableCodeBlock(rawLang || "text", preElement);
@@ -452,7 +595,7 @@ function walkAndTransform(
 
     if (node.tagName === "table") {
       if (node.children.length > 0) {
-        walkAndTransform(node.children, toc, highlighter);
+        walkAndTransform(node.children, toc, highlighter, palette);
       }
       parentChildren[i] = {
         type: "element",
@@ -464,13 +607,14 @@ function walkAndTransform(
     }
 
     if (node.children.length > 0) {
-      walkAndTransform(node.children, toc, highlighter);
+      walkAndTransform(node.children, toc, highlighter, palette);
     }
   }
 }
 
 export async function renderMarkdown(markdown: string): Promise<RenderedMarkdown> {
   const toc: TocItem[] = [];
+  const palette: ShikiPalette = new Map();
 
   const processor = unified()
     .use(remarkParse)
@@ -491,7 +635,32 @@ export async function renderMarkdown(markdown: string): Promise<RenderedMarkdown
         highlighter = await getHighlighter();
         await ensureLanguagesLoaded(highlighter, neededLangs);
       }
-      walkAndTransform(children, toc, highlighter);
+      walkAndTransform(children, toc, highlighter, palette);
+      if (palette.size > 0) {
+        const cssParts: string[] = [];
+        for (const entry of palette.values()) {
+          const extraCss = entry.extra ? `;${entry.extra}` : "";
+          if (entry.light) {
+            cssParts.push(
+              `html[data-theme="light"] .shiki .${entry.className}{color:${entry.light}${extraCss}}`,
+            );
+          }
+          if (entry.dark) {
+            cssParts.push(
+              `html[data-theme="dark"] .shiki .${entry.className}{color:${entry.dark}${extraCss}}`,
+            );
+          }
+          if (!entry.light && !entry.dark && entry.extra) {
+            cssParts.push(`.shiki .${entry.className}{${entry.extra}}`);
+          }
+        }
+        children.unshift({
+          type: "element",
+          tagName: "style",
+          properties: {},
+          children: [{ type: "text", value: cssParts.join("") }],
+        });
+      }
     })
     .use(rehypeStringify);
 
