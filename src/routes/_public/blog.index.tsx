@@ -8,8 +8,10 @@ import { formatDateCN } from "@/shared/date";
 import {
   buildBreadcrumbJsonLd,
   buildSeoHead,
+  formatSeoTitle,
   getPublicSeoContext,
   resolveDefaultOgImage,
+  truncateSeoText,
 } from "@/shared/seo";
 
 const BlogSearchSchema = z.object({
@@ -36,21 +38,41 @@ export const Route = createFileRoute("/_public/blog/")({
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     const filters = loaderData?.filters;
     const page = loaderData?.pagination.page ?? 1;
-    const parts: string[] = [];
-    if (filters?.category) parts.push(`分类：${filters.category}`);
-    if (filters?.tag) parts.push(`标签：#${filters.tag}`);
-    if (filters?.q) parts.push(`筛选：${filters.q}`);
-    const pagePrefix = parts.length > 0 ? `${parts.join(" · ")} - 文章归档` : "文章归档";
-    const title = `${pagePrefix}${page > 1 ? ` (第 ${page} 页)` : ""} - ${siteConfig.title}`;
-    const description =
-      parts.length > 0
-        ? `浏览 ${siteConfig.title} 中${parts.join("、")}下的全部技术文章与工程笔记。`
-        : `浏览 ${siteConfig.title} 的全部技术文章、工程笔记与分类标签索引。`;
+    const total = loaderData?.pagination.total ?? 0;
+    const sampleTitles = (loaderData?.items ?? [])
+      .slice(0, 2)
+      .map((item) => `《${item.title}》`)
+      .join("");
+    const titlesSnippet = sampleTitles ? `，包含${sampleTitles}等深度内容` : "";
+    const pageSuffix = page > 1 ? `（第 ${page} 页）` : "";
+    const pageDescSuffix = page > 1 ? `，第 ${page} 页` : "";
+
+    let ogTitle = "技术文章归档与工程笔记索引";
+    let description = `浏览${siteConfig.title}的全部技术文章与工程笔记（共 ${total} 篇${pageDescSuffix}）${titlesSnippet}，支持按分类与标签快速检索。`;
+    let robots: string | undefined;
+
+    if (filters?.q) {
+      ogTitle = `筛选「${filters.q}」- 文章归档`;
+      description = `在${siteConfig.title}文章归档中按关键词「${filters.q}」筛选得到 ${total} 篇相关笔记与实践文章${titlesSnippet}。`;
+      robots = "noindex, follow";
+    } else if (filters?.category && filters?.tag) {
+      ogTitle = `「${filters.category}」与 #${filters.tag} 筛选结果 - 文章归档`;
+      description = `筛选${siteConfig.title}中同时属于「${filters.category}」分类与 #${filters.tag} 标签的技术文章（共 ${total} 篇${pageDescSuffix}）${titlesSnippet}。`;
+      robots = "noindex, follow";
+    } else if (filters?.category) {
+      ogTitle = `「${filters.category}」分类技术文章与实践笔记`;
+      description = `收录${siteConfig.title}「${filters.category}」分类下的 ${total} 篇原创文章与工程复盘${pageSuffix}${titlesSnippet}。`;
+    } else if (filters?.tag) {
+      ogTitle = `#${filters.tag} 标签专题文章与工程笔记`;
+      description = `整理${siteConfig.title}中带有 #${filters.tag} 标签的 ${total} 篇技术文章与实验记录${pageSuffix}${titlesSnippet}。`;
+    }
+
+    const title = formatSeoTitle(`${ogTitle}${pageSuffix}`, siteConfig.title);
 
     return buildSeoHead({
       title,
-      ogTitle: pagePrefix,
-      description,
+      ogTitle,
+      description: truncateSeoText(description, 155),
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/blog",
@@ -59,7 +81,7 @@ export const Route = createFileRoute("/_public/blog/")({
         tag: filters?.tag,
         page: page > 1 ? page : undefined,
       },
-      robots: filters?.q ? "noindex, follow" : undefined,
+      robots,
       image: resolveDefaultOgImage(siteConfig),
       jsonLd: [
         buildBreadcrumbJsonLd(siteUrl, [

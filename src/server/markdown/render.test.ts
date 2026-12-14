@@ -147,4 +147,31 @@ describe("markdown rendering pipeline", () => {
     expect(result.html).toContain('decoding="async"');
     expect(result.html).toContain('src="https://example.com/hero.webp" loading="eager"');
   });
+
+  it("demotes body h1 headings (markdown and nested HTML) to h2 and adds them to TOC", async () => {
+    const md = [
+      "# 一级标题",
+      "",
+      "<div>",
+      "",
+      "<h1>原生标题</h1>",
+      "",
+      "</div>",
+      "",
+      "```html",
+      "<h1>代码里的标题</h1>",
+      "```",
+    ].join("\n");
+
+    const result = await renderMarkdown(md);
+    expect(result.html).not.toMatch(/<h1(?:\s|>)/i);
+    expect(result.html).toContain('<h2 id="一级标题">一级标题</h2>');
+    expect(result.html).toContain('<h2 id="原生标题">原生标题</h2>');
+    expect(result.html).toContain("代码里的标题");
+    expect(result.html).not.toContain('<h2 id="代码里的标题">');
+    expect(result.toc).toEqual([
+      { id: "一级标题", text: "一级标题", depth: 2 },
+      { id: "原生标题", text: "原生标题", depth: 2 },
+    ]);
+  });
 });

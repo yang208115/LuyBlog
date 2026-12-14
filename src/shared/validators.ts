@@ -213,4 +213,15 @@ export const SiteConfigSchema = z.object({
     })
     .nullable(),
   friendLinkApplyFormat: z.string().trim().max(2000),
+  seo: z
+    .object({
+      googleSiteVerification: z.string().trim().max(200).default(""),
+      bingSiteVerification: z.string().trim().max(200).default(""),
+      baiduSiteVerification: z.string().trim().max(200).default(""),
+    })
+    .default({
+      googleSiteVerification: "",
+      bingSiteVerification: "",
+      baiduSiteVerification: "",
+    }),
 });

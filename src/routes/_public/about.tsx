@@ -5,8 +5,10 @@ import { getPageBySlugFn } from "@/server/functions/public";
 import {
   buildBreadcrumbJsonLd,
   buildSeoHead,
+  formatSeoTitle,
   getPublicSeoContext,
   resolveDefaultOgImage,
+  truncateSeoText,
 } from "@/shared/seo";
 import { getSsrHtml } from "@/shared/ssrHtml";
 
@@ -33,11 +35,18 @@ export const Route = createFileRoute("/_public/about")({
   head: ({ loaderData, matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     const pageTitle = loaderData?.title ?? "关于";
+    const summary = (loaderData?.summary ?? "").trim();
+    const description =
+      summary.length >= 50
+        ? truncateSeoText(summary, 155)
+        : truncateSeoText(
+            `了解 ${siteConfig.title} 与作者 ${siteConfig.authorName} 的技术背景、写作方向以及本站基于 TanStack Start、Cloudflare Workers、D1 与 R2 的全栈构建架构。`,
+            155,
+          );
     return buildSeoHead({
-      title: `${pageTitle} - ${siteConfig.title}`,
-      ogTitle: pageTitle,
-      description:
-        loaderData?.summary || siteConfig.bio || `关于 ${siteConfig.title} 与作者 ${siteConfig.authorName}`,
+      title: formatSeoTitle(`${pageTitle}：作者简介与站点技术栈`, siteConfig.title),
+      ogTitle: `${pageTitle}：作者简介与站点技术栈`,
+      description,
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/about",

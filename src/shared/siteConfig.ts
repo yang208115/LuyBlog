@@ -13,6 +13,12 @@ export type SiteSocial = {
   wechat: string;
 };
 
+export type SiteSeoConfig = {
+  googleSiteVerification: string;
+  bingSiteVerification: string;
+  baiduSiteVerification: string;
+};
+
 export type SiteConfig = {
   title: string;
   subtitle: string;
@@ -31,6 +37,7 @@ export type SiteConfig = {
   footerBadges: FooterBadge[];
   icpConfig: null | { name: string; link: string };
   friendLinkApplyFormat: string;
+  seo: SiteSeoConfig;
 };
 
 const LEGACY_PLACEHOLDER_URLS = new Set(["https://dmoe.cc/random.php", "http://dmoe.cc/random.php"]);
@@ -82,6 +89,11 @@ export const defaultSiteConfig: SiteConfig = {
   icpConfig: null,
   friendLinkApplyFormat:
     "名称：运阳的小窝\n简介：在代码与边缘部署之间穿梭的开发者\n链接：https://blog.lyuy.top\n头像：https://avatars.githubusercontent.com/u/132762661?v=4",
+  seo: {
+    googleSiteVerification: "hOUu-8P1VkaYNQVQu1rrrgmLxTIdsLt8TsRui9ahDyM",
+    bingSiteVerification: "4BF69B35BAC6FE38597F760D1E97EAE8",
+    baiduSiteVerification: "",
+  },
 };
 
 /**
@@ -93,6 +105,7 @@ export function normalizeSiteConfig(value: unknown): SiteConfig {
   const source = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const socialRaw =
     source.social && typeof source.social === "object" ? (source.social as Record<string, unknown>) : {};
+  const seoRaw = source.seo && typeof source.seo === "object" ? (source.seo as Record<string, unknown>) : {};
   const legacyBgImages = Array.isArray(source.bgImages)
     ? source.bgImages.map((item) => sanitizeLegacyUrl(item, LEGACY_PLACEHOLDER_URLS, "")).filter(Boolean)
     : [];
@@ -187,5 +200,19 @@ export function normalizeSiteConfig(value: unknown): SiteConfig {
       typeof source.friendLinkApplyFormat === "string"
         ? source.friendLinkApplyFormat
         : defaultSiteConfig.friendLinkApplyFormat,
+    seo: {
+      googleSiteVerification:
+        typeof seoRaw.googleSiteVerification === "string"
+          ? seoRaw.googleSiteVerification.trim()
+          : defaultSiteConfig.seo.googleSiteVerification,
+      bingSiteVerification:
+        typeof seoRaw.bingSiteVerification === "string"
+          ? seoRaw.bingSiteVerification.trim()
+          : defaultSiteConfig.seo.bingSiteVerification,
+      baiduSiteVerification:
+        typeof seoRaw.baiduSiteVerification === "string"
+          ? seoRaw.baiduSiteVerification.trim()
+          : defaultSiteConfig.seo.baiduSiteVerification,
+    },
   };
 }

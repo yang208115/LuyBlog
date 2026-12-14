@@ -19,6 +19,7 @@ import { useTheme } from "@/components/ui/ThemeContext";
 import { useToast } from "@/components/ui/Toast";
 import { getBootstrapFn } from "@/server/functions/public";
 import { getCurrentYearCN } from "@/shared/date";
+import { buildVerificationMeta } from "@/shared/seo";
 import type { SiteConfig } from "@/shared/siteConfig";
 
 function GitHubIcon({ className = "h-4 w-4" }: { className?: string }) {
@@ -46,7 +47,11 @@ export const Route = createFileRoute("/_public")({
   head: ({ loaderData }) => {
     const cfg = loaderData?.siteConfig;
     return {
-      meta: [{ title: cfg?.title ?? "运阳的小窝" }, { name: "description", content: cfg?.bio ?? "" }],
+      meta: [
+        { title: cfg?.title ?? "运阳的小窝" },
+        { name: "description", content: cfg?.bio ?? "" },
+        ...buildVerificationMeta(cfg?.seo),
+      ],
       links: cfg?.faviconUrl ? [{ rel: "icon", href: cfg.faviconUrl }] : [],
     };
   },

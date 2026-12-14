@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { createServerFn } from "@tanstack/react-start";
 import { and, asc, count, desc, eq, ne, or } from "drizzle-orm";
 import { z } from "zod";
@@ -54,6 +54,12 @@ import {
 } from "../db/schema";
 import { deleteSearchEntry, rebuildSearchIndex, syncSearchEntry } from "../db/search";
 import { calculateReadingTime, stripMarkdownExcerpt } from "../markdown/text";
+import {
+  type IndexNowSubmitResult,
+  isPushablePublicOrigin,
+  isValidIndexNowKey,
+  submitIndexNowUrls,
+} from "../seo/indexnow";
 import { deleteImageFromR2 } from "../storage/r2";
 
 function parseJsonArray(value: string | null): string[] {
@@ -73,6 +79,25 @@ function buildPagination(page: number, pageSize: number, total: number): Paginat
     total,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
   };
+}
+
+function queueIndexNowPush(urls: string[]): void {
+  const key = (env.INDEXNOW_KEY ?? "").trim();
+  const siteUrl = (env.APP_BASE_URL ?? "").trim();
+  if (!isValidIndexNowKey(key) || !isPushablePublicOrigin(siteUrl) || urls.length === 0) {
+    return;
+  }
+
+  waitUntil(
+    submitIndexNowUrls({ siteUrl, key, urls }).catch((err) => {
+      console.warn(
+        JSON.stringify({
+          event: "indexnow_push_error",
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }),
+  );
 }
 
 export const getAdminStatsFn = createServerFn({ method: "GET" })
@@ -284,6 +309,7 @@ export const createPostFn = createServerFn({ method: "POST" })
         body: `${created.summary ?? ""}\n${stripMarkdownExcerpt(created.contentMd, 4000)}`,
         tags: [created.category, ...data.tags].filter(Boolean).join(" "),
       });
+      queueIndexNowPush([`/blog/${created.slug}`, "/blog", "/"]);
     }
 
     return {
@@ -385,8 +411,16 @@ export const updatePostFn = createServerFn({ method: "POST" })
         body: `${updated.summary ?? ""}\n${stripMarkdownExcerpt(updated.contentMd, 4000)}`,
         tags: [updated.category, ...nextTags].filter(Boolean).join(" "),
       });
+      const pushUrls = [`/blog/${updated.slug}`, "/blog", "/"];
+      if (existing.status === "published" && existing.slug !== updated.slug) {
+        pushUrls.push(`/blog/${existing.slug}`);
+      }
+      queueIndexNowPush(pushUrls);
     } else {
       await deleteSearchEntry(context.db, "post", updated.id);
+      if (existing.status === "published") {
+        queueIndexNowPush([`/blog/${existing.slug}`, "/blog", "/"]);
+      }
     }
 
     return {
@@ -411,8 +445,16 @@ export const deletePostFn = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(IdSchema)
   .handler(async ({ data, context }): Promise<{ success: true }> => {
+    const existing = await context.db
+      .select({ slug: posts.slug, status: posts.status })
+      .from(posts)
+      .where(eq(posts.id, data.id))
+      .get();
     await context.db.delete(posts).where(eq(posts.id, data.id));
     await deleteSearchEntry(context.db, "post", data.id);
+    if (existing?.status === "published") {
+      queueIndexNowPush([`/blog/${existing.slug}`, "/blog", "/"]);
+    }
     return { success: true };
   });
 
@@ -756,6 +798,7 @@ export const createPageFn = createServerFn({ method: "POST" })
         body: stripMarkdownExcerpt(created.contentMd, 4000),
         tags: "页面",
       });
+      queueIndexNowPush([`/${created.slug}`]);
     }
 
     return {
@@ -825,8 +868,16 @@ export const updatePageFn = createServerFn({ method: "POST" })
         body: stripMarkdownExcerpt(updated.contentMd, 4000),
         tags: "页面",
       });
+      const pushUrls = [`/${updated.slug}`];
+      if (existing.status === "published" && existing.slug !== updated.slug) {
+        pushUrls.push(`/${existing.slug}`);
+      }
+      queueIndexNowPush(pushUrls);
     } else {
       await deleteSearchEntry(context.db, "page", updated.id);
+      if (existing.status === "published") {
+        queueIndexNowPush([`/${existing.slug}`]);
+      }
     }
 
     return {
@@ -843,8 +894,16 @@ export const deletePageFn = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .validator(IdSchema)
   .handler(async ({ data, context }): Promise<{ success: true }> => {
+    const existing = await context.db
+      .select({ slug: pages.slug, status: pages.status })
+      .from(pages)
+      .where(eq(pages.id, data.id))
+      .get();
     await context.db.delete(pages).where(eq(pages.id, data.id));
     await deleteSearchEntry(context.db, "page", data.id);
+    if (existing?.status === "published") {
+      queueIndexNowPush([`/${existing.slug}`]);
+    }
     return { success: true };
   });
 
@@ -1283,4 +1342,53 @@ export const rebuildSearchIndexFn = createServerFn({ method: "POST" })
   .middleware([adminMiddleware])
   .handler(async ({ context }): Promise<{ indexed: number }> => {
     return rebuildSearchIndex(context.db);
+  });
+
+export type AdminSeoStatusDto = {
+  siteUrl: string;
+  indexNowEnabled: boolean;
+  indexNowKeyLocation: string | null;
+};
+
+export const getAdminSeoStatusFn = createServerFn({ method: "GET" })
+  .middleware([adminMiddleware])
+  .handler(async (): Promise<AdminSeoStatusDto> => {
+    const siteUrl = (env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
+    const key = (env.INDEXNOW_KEY ?? "").trim();
+    const keyValid = isValidIndexNowKey(key);
+    return {
+      siteUrl,
+      indexNowEnabled: keyValid && isPushablePublicOrigin(siteUrl),
+      indexNowKeyLocation: keyValid && siteUrl ? `${siteUrl}/${key}.txt` : null,
+    };
+  });
+
+export const pushIndexNowAllFn = createServerFn({ method: "POST" })
+  .middleware([adminMiddleware])
+  .handler(async ({ context }): Promise<IndexNowSubmitResult> => {
+    const siteUrl = (env.APP_BASE_URL ?? "").trim();
+    const key = (env.INDEXNOW_KEY ?? "").trim();
+
+    const [postRows, pageRows] = await Promise.all([
+      context.db
+        .select({ slug: posts.slug, category: posts.category })
+        .from(posts)
+        .where(eq(posts.status, "published")),
+      context.db.select({ slug: pages.slug }).from(pages).where(eq(pages.status, "published")),
+    ]);
+
+    const categories = [...new Set(postRows.map((p) => p.category?.trim()).filter(Boolean) as string[])];
+    const urls = [
+      "/",
+      "/blog",
+      "/moments",
+      "/projects",
+      "/friends",
+      "/about",
+      ...postRows.map((p) => `/blog/${p.slug}`),
+      ...categories.map((cat) => `/blog?category=${encodeURIComponent(cat)}`),
+      ...pageRows.filter((pg) => pg.slug !== "about").map((pg) => `/${pg.slug}`),
+    ];
+
+    return submitIndexNowUrls({ siteUrl, key, urls });
   });

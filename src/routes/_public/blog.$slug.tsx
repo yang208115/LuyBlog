@@ -9,6 +9,7 @@ import {
   buildBreadcrumbJsonLd,
   buildCanonicalUrl,
   buildSeoHead,
+  formatSeoTitle,
   getPublicSeoContext,
   resolveDefaultOgImage,
   toAbsoluteUrl,
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/_public/blog/$slug")({
       };
     }
 
-    const title = `${loaderData.title} - ${siteConfig.title}`;
+    const title = formatSeoTitle(loaderData.title, siteConfig.title);
     const description = loaderData.seoDescription || loaderData.title;
     const canonicalPath = `/blog/${loaderData.slug}`;
     const canonicalUrl = buildCanonicalUrl(siteUrl, canonicalPath);

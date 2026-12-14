@@ -2,17 +2,26 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { Card, EmptyState } from "@/components/ui/Primitives";
 import { getProjectsFn } from "@/server/functions/public";
-import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage, truncateSeoText } from "@/shared/seo";
 import type { PublicProjectDto } from "@/shared/types";
 
 export const Route = createFileRoute("/_public/projects")({
   loader: () => getProjectsFn(),
-  head: ({ matches }) => {
+  head: ({ loaderData, matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const items = loaderData ?? [];
+    const names = items
+      .slice(0, 3)
+      .map((p) => p.name)
+      .join("、");
+    const projectNamesSnippet = names ? `（含 ${names} 等）` : "";
     return buildSeoHead({
-      title: `项目 - ${siteConfig.title}`,
-      ogTitle: `造物项目 - ${siteConfig.title}`,
-      description: `${siteConfig.authorName} 的开源作品、工具实验与全栈工程项目展示。`,
+      title: `开源项目与全栈造物作品集 - ${siteConfig.title}`,
+      ogTitle: `开源项目与全栈造物作品集 - ${siteConfig.title}`,
+      description: truncateSeoText(
+        `展示${siteConfig.authorName}在${siteConfig.title}维护的 ${items.length} 个开源作品、全栈工程与效率工具实验${projectNamesSnippet}，记录从创意原型到生产部署的构建实践。`,
+        155,
+      ),
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/projects",

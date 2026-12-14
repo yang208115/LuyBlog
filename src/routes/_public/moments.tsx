@@ -9,7 +9,13 @@ import { Card, EmptyState, Pagination } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { getMomentsFn, toggleMomentLikeFn } from "@/server/functions/public";
 import { formatDateCN } from "@/shared/date";
-import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
+import {
+  buildSeoHead,
+  formatSeoTitle,
+  getPublicSeoContext,
+  resolveDefaultOgImage,
+  truncateSeoText,
+} from "@/shared/seo";
 
 function MomentImageCard({ src, alt, onOpen }: { src: string; alt: string; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
@@ -61,11 +67,17 @@ export const Route = createFileRoute("/_public/moments")({
   head: ({ loaderData, matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     const page = loaderData?.pagination.page ?? 1;
-    const baseTitle = "生活瞬间";
+    const total = loaderData?.pagination.total ?? 0;
+    const baseTitle = "生活瞬间与日常开发手账切片";
+    const pageSuffix = page > 1 ? `（第 ${page} 页）` : "";
+    const pageDesc = page > 1 ? `，当前第 ${page} 页` : "";
     return buildSeoHead({
-      title: `${baseTitle}${page > 1 ? ` (第 ${page} 页)` : ""} - ${siteConfig.title}`,
+      title: formatSeoTitle(`${baseTitle}${pageSuffix}`, siteConfig.title),
       ogTitle: baseTitle,
-      description: `${siteConfig.authorName} 在 ${siteConfig.title} 的日常切片、随手记与现场想法。`,
+      description: truncateSeoText(
+        `记录${siteConfig.authorName}在${siteConfig.title}的日常开发切片、灵感随手记与现场观察（共 ${total} 则${pageDesc}），分享代码之外的真实思考与生活点滴。`,
+        155,
+      ),
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/moments",

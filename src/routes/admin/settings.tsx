@@ -1,26 +1,36 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ExternalLink, Plus, RefreshCw, Save, Send, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ImageUploadButton } from "@/components/admin/ImageUploader";
-import { Button, Card, Input, Textarea } from "@/components/ui/Primitives";
+import { Badge, Button, Card, Input, Textarea } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
-import { getAdminSiteConfigFn, rebuildSearchIndexFn, updateSiteConfigFn } from "@/server/functions/admin";
+import {
+  getAdminSeoStatusFn,
+  getAdminSiteConfigFn,
+  pushIndexNowAllFn,
+  rebuildSearchIndexFn,
+  updateSiteConfigFn,
+} from "@/server/functions/admin";
 import type { SiteConfig } from "@/shared/siteConfig";
 
 type KeyedFooterBadge = SiteConfig["footerBadges"][number] & { _key: string };
 
 export const Route = createFileRoute("/admin/settings")({
-  loader: () => getAdminSiteConfigFn(),
+  loader: async () => {
+    const [config, seoStatus] = await Promise.all([getAdminSiteConfigFn(), getAdminSeoStatusFn()]);
+    return { config, seoStatus };
+  },
   component: AdminSettingsPage,
 });
 
 function AdminSettingsPage() {
-  const loaded = Route.useLoaderData();
+  const { config: loaded, seoStatus } = Route.useLoaderData();
   const router = useRouter();
   const { toast } = useToast();
   const updateConfig = useServerFn(updateSiteConfigFn);
   const rebuildIndex = useServerFn(rebuildSearchIndexFn);
+  const pushIndexNowAll = useServerFn(pushIndexNowAllFn);
 
   const badgeSeq = useRef(0);
   const nextBadgeKey = () => {
@@ -34,6 +44,7 @@ function AdminSettingsPage() {
   const [badges, setBadges] = useState<KeyedFooterBadge[]>(() => withBadgeKeys(loaded.footerBadges));
   const [saving, setSaving] = useState(false);
   const [rebuilding, setRebuilding] = useState(false);
+  const [pushingIndexNow, setPushingIndexNow] = useState(false);
 
   useEffect(() => {
     setForm(loaded);
@@ -47,6 +58,10 @@ function AdminSettingsPage() {
 
   const updateSocial = (key: keyof SiteConfig["social"], value: string) => {
     setForm((current) => ({ ...current, social: { ...current.social, [key]: value } }));
+  };
+
+  const updateSeo = (key: keyof SiteConfig["seo"], value: string) => {
+    setForm((current) => ({ ...current, seo: { ...current.seo, [key]: value } }));
   };
 
   const handleSave = async (e: FormEvent) => {
@@ -76,6 +91,27 @@ function AdminSettingsPage() {
       toast(err instanceof Error ? err.message : "重建失败", "error");
     } finally {
       setRebuilding(false);
+    }
+  };
+
+  const handlePushIndexNow = async () => {
+    setPushingIndexNow(true);
+    try {
+      const res = await pushIndexNowAll();
+      if (res.submitted) {
+        toast(`已向 IndexNow 推送 ${res.count} 个站内 URL（HTTP ${res.status ?? 200}）`, "success");
+      } else {
+        const reasonText: Record<string, string> = {
+          invalid_or_empty_key: "未配置有效的 INDEXNOW_KEY",
+          non_public_origin: "当前站点为非公开 HTTPS 域名（如 localhost），已自动跳过推送",
+          empty_url_list: "没有可推送的已发布 URL",
+        };
+        toast(reasonText[res.reason ?? ""] ?? `IndexNow 推送未成功：${res.reason ?? "未知原因"}`, "info");
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "推送失败", "error");
+    } finally {
+      setPushingIndexNow(false);
     }
   };
 
@@ -391,6 +427,85 @@ function AdminSettingsPage() {
             onChange={(e) => setForm({ ...form, friendLinkApplyFormat: e.target.value })}
           />
         </label>
+      </Card>
+
+      <Card className="space-y-4 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--ink)]">06 · SEO 与搜索引擎集成</h2>
+            <p className="text-xs text-[var(--muted)]">
+              填写 HTML 验证标签中的 content 值即可（留空不输出；若已在 Cloudflare DNS 添加 TXT
+              验证也可留空）。
+            </p>
+          </div>
+          <Badge tone={seoStatus.indexNowEnabled ? "accent" : "neutral"}>
+            {seoStatus.indexNowEnabled ? "IndexNow 已就绪" : "IndexNow 待部署/本地跳过"}
+          </Badge>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium text-[var(--ink)]">Google Search Console</span>
+            <Input
+              value={form.seo.googleSiteVerification}
+              onChange={(e) => updateSeo("googleSiteVerification", e.target.value)}
+              placeholder="google-site-verification content"
+              className="font-mono text-xs"
+            />
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium text-[var(--ink)]">Bing Webmaster Tools</span>
+            <Input
+              value={form.seo.bingSiteVerification}
+              onChange={(e) => updateSeo("bingSiteVerification", e.target.value)}
+              placeholder="msvalidate.01 content"
+              className="font-mono text-xs"
+            />
+          </label>
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium text-[var(--ink)]">百度搜索资源平台</span>
+            <Input
+              value={form.seo.baiduSiteVerification}
+              onChange={(e) => updateSeo("baiduSiteVerification", e.target.value)}
+              placeholder="baidu-site-verification content"
+              className="font-mono text-xs"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
+          <div className="space-y-1 text-xs">
+            <p className="font-medium text-[var(--ink)]">IndexNow 主动推送（Bing / Yandex）</p>
+            <p className="text-[var(--muted)]">
+              发布、更新或删除公开文章/页面时会自动异步推送变更 URL。
+              {seoStatus.indexNowKeyLocation && (
+                <>
+                  {" "}
+                  验证文件：
+                  <a
+                    href={seoStatus.indexNowKeyLocation}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[var(--accent)] hover:underline"
+                  >
+                    {seoStatus.indexNowKeyLocation}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handlePushIndexNow}
+            disabled={pushingIndexNow}
+          >
+            <Send className="h-3.5 w-3.5" />
+            {pushingIndexNow ? "推送中…" : "一键推送全站 URL"}
+          </Button>
+        </div>
       </Card>
     </form>
   );

@@ -1,6 +1,16 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Eye, Link2, Save, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  Info,
+  Link2,
+  Save,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -27,6 +37,7 @@ import {
   previewMarkdownFn,
   updatePostFn,
 } from "@/server/functions/admin";
+import { evaluatePostSeo } from "@/shared/seoChecklist";
 
 type EditorForm = {
   title: string;
@@ -95,6 +106,7 @@ function AdminPostEditorPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewReloadKey, setPreviewReloadKey] = useState(0);
+  const [seoOpen, setSeoOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +122,19 @@ function AdminPostEditorPage() {
   }, [initialForm]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initialForm), [form, initialForm]);
+  const seoReport = useMemo(
+    () =>
+      evaluatePostSeo({
+        title: form.title,
+        slug: form.slug,
+        summary: form.summary,
+        cover: form.cover,
+        category: form.category,
+        tags: splitTags(form.tagsText),
+        contentMd: form.contentMd,
+      }),
+    [form.category, form.contentMd, form.cover, form.slug, form.summary, form.tagsText, form.title],
+  );
 
   useEffect(() => {
     if (!dirty) return;
@@ -471,6 +496,56 @@ function AdminPostEditorPage() {
         </label>
       </Card>
 
+      <Card className="overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setSeoOpen((v) => !v)}
+          aria-expanded={seoOpen}
+          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-3 text-left transition-colors hover:bg-[var(--surface-subtle)]"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+            <span className="font-semibold text-[var(--ink)]">SEO 写作检查</span>
+            <Badge tone={seoReport.warnCount === 0 ? "success" : "neutral"}>
+              {seoReport.passCount}/{seoReport.total} 项通过
+            </Badge>
+            {seoReport.warnCount > 0 && <Badge tone="warning">{seoReport.warnCount} 项建议优化</Badge>}
+            {seoReport.firstWarning && (
+              <span className="truncate text-[var(--muted)]">{seoReport.firstWarning.message}</span>
+            )}
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[var(--muted)] transition-transform ${seoOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {seoOpen && (
+          <div className="grid gap-2.5 border-t border-[var(--border)] bg-[var(--surface-subtle)]/50 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+            {seoReport.items.map((item) => {
+              const Icon =
+                item.status === "pass" ? CheckCircle2 : item.status === "warn" ? TriangleAlert : Info;
+              const iconClass =
+                item.status === "pass"
+                  ? "text-emerald-500"
+                  : item.status === "warn"
+                    ? "text-amber-500"
+                    : "text-[var(--muted-soft)]";
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs"
+                >
+                  <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${iconClass}`} />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium text-[var(--ink)]">{item.label}</p>
+                    <p className="leading-relaxed text-[var(--muted)]">{item.message}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
       {/* Markdown 编辑器与实时预览 */}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-2.5">
@@ -542,7 +617,7 @@ function AdminPostEditorPage() {
               onWheel={() => claimScrollPane("editor")}
               onPointerDown={() => claimScrollPane("editor")}
               onTouchStart={() => claimScrollPane("editor")}
-              placeholder="# 开始写作 Markdown…"
+              placeholder="## 开始写作 Markdown…（文章主标题已占 H1，正文建议从 H2 开始）"
               className={`w-full bg-[var(--surface)] p-5 font-mono text-sm leading-relaxed text-[var(--ink)] focus:outline-none ${
                 tab === "split"
                   ? "h-[68vh] min-h-[540px] max-h-[760px] resize-none overflow-y-auto"

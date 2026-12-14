@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { EmptyState, Input } from "@/components/ui/Primitives";
 import { searchSiteFn } from "@/server/functions/public";
-import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage, truncateSeoText } from "@/shared/seo";
 import type { SearchResultItem } from "@/shared/types";
 
 const SearchParamsSchema = z.object({
@@ -33,12 +33,15 @@ export const Route = createFileRoute("/_public/search")({
   head: ({ loaderData, matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     const title = loaderData?.query
-      ? `搜索：${loaderData.query} - ${siteConfig.title}`
-      : `全站搜索 - ${siteConfig.title}`;
+      ? `站内搜索「${loaderData.query}」结果 - ${siteConfig.title}`
+      : `全站全文检索与内容索引 - ${siteConfig.title}`;
     return buildSeoHead({
       title,
-      ogTitle: "全站搜索",
-      description: `使用全站 FTS5 检索 ${siteConfig.title} 的文章、页面、瞬间、项目与友链。`,
+      ogTitle: "全站全文检索",
+      description: truncateSeoText(
+        `使用基于 Cloudflare D1 FTS5 的全站检索引擎，快速查找${siteConfig.title}中的技术文章、独立页面、生活瞬间、开源项目与友邻站点。`,
+        155,
+      ),
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/search",

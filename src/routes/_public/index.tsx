@@ -10,6 +10,7 @@ import {
   buildWebsiteJsonLd,
   getPublicSeoContext,
   resolveDefaultOgImage,
+  truncateSeoText,
 } from "@/shared/seo";
 
 export const Route = createFileRoute("/_public/")({
@@ -17,10 +18,18 @@ export const Route = createFileRoute("/_public/")({
   head: ({ matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
     const title = siteConfig.subtitle ? `${siteConfig.title} - ${siteConfig.subtitle}` : siteConfig.title;
+    const rawBio = siteConfig.bio.trim();
+    const description =
+      rawBio.length >= 50
+        ? truncateSeoText(rawBio, 155)
+        : truncateSeoText(
+            `${rawBio ? `${rawBio}——` : ""}欢迎来到${siteConfig.title}（${siteConfig.subtitle}），这里是${siteConfig.authorName}的个人技术博客，记录全栈工程实践、AI 探索、开源项目与日常开发切片。`,
+            155,
+          );
     return buildSeoHead({
       title,
       ogTitle: siteConfig.title,
-      description: siteConfig.bio || siteConfig.subtitle,
+      description,
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/",

@@ -57,6 +57,12 @@ function parseJsonArray(value: string | null): string[] {
   }
 }
 
+const LEGACY_H1_TAG_RE = /<h1(?:\s|>)/i;
+
+function hasLegacyH1Tag(html: string | null): boolean {
+  return html !== null && LEGACY_H1_TAG_RE.test(html);
+}
+
 function parseTocJson(value: string | null): TocItem[] {
   if (!value) return [];
   try {
@@ -210,7 +216,7 @@ export const getHomeDataFn = createServerFn({ method: "GET" }).handler(async ():
   let latestMoment: PublicMomentDto | null = null;
   if (latestMomentRow) {
     let html = latestMomentRow.contentHtml;
-    if (html === null) {
+    if (html === null || hasLegacyH1Tag(html)) {
       const { renderMarkdown } = await import("../markdown/render");
       const rendered = await renderMarkdown(latestMomentRow.contentMd);
       html = rendered.html;
@@ -370,7 +376,7 @@ export const getPostBySlugFn = createServerFn({ method: "GET" })
     const anchorCreated = Math.floor(post.createdAt.getTime() / 1000);
 
     const renderPromise =
-      post.contentHtml !== null && post.tocJson !== null
+      post.contentHtml !== null && post.tocJson !== null && !hasLegacyH1Tag(post.contentHtml)
         ? Promise.resolve({
             html: post.contentHtml,
             toc: parseTocJson(post.tocJson),
@@ -629,7 +635,7 @@ export const getMomentsFn = createServerFn({ method: "GET" })
     const items = await Promise.all(
       rows.map(async (row) => {
         let html = row.contentHtml;
-        if (html === null) {
+        if (html === null || hasLegacyH1Tag(html)) {
           const { renderMarkdown } = await import("../markdown/render");
           const rendered = await renderMarkdown(row.contentMd);
           html = rendered.html;
@@ -964,7 +970,7 @@ export const getPageBySlugFn = createServerFn({ method: "GET" })
 
     let html = row.contentHtml;
     let toc = row.tocJson !== null ? parseTocJson(row.tocJson) : null;
-    if (html === null || toc === null) {
+    if (html === null || toc === null || hasLegacyH1Tag(html)) {
       const { renderMarkdown } = await import("../markdown/render");
       const rendered = await renderMarkdown(row.contentMd);
       html = rendered.html;

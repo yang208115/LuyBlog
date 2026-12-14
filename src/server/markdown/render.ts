@@ -519,6 +519,10 @@ function walkAndTransform(
     const node = parentChildren[i];
     if (!isElement(node)) continue;
 
+    if (node.tagName === "h1") {
+      node.tagName = "h2";
+    }
+
     if (node.tagName === "h2" || node.tagName === "h3") {
       const id = typeof node.properties?.id === "string" ? node.properties.id : "";
       const text = extractHeadingText(node).trim();

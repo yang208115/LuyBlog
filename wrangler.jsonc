@@ -20,12 +20,15 @@
   ],
   "vars": {
     "APP_BASE_URL": "http://localhost:5173",
+    "INDEXNOW_KEY": "",
     "TURNSTILE_SITE_KEY": "",
     "TURNSTILE_HOSTNAMES": "localhost,127.0.0.1"
   },
   "env": {
     "production": {
       "name": "luy-blog",
+      "workers_dev": false,
+      "preview_urls": false,
       "d1_databases": [
         {
           "binding": "DB",
@@ -42,6 +45,7 @@
       ],
       "vars": {
         "APP_BASE_URL": "https://blog.lyuy.top",
+        "INDEXNOW_KEY": "a7698b8b931344b2b980e2ee85772c16",
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGSqT0xbUXcp6fcg",
         "TURNSTILE_HOSTNAMES": "blog.lyuy.top"
       }

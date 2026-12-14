@@ -6,7 +6,7 @@ import { TurnstileWidget } from "@/components/public/TurnstileWidget";
 import { Button, Card, EmptyState, Input, Modal, Textarea } from "@/components/ui/Primitives";
 import { useToast } from "@/components/ui/Toast";
 import { applyFriendLinkFn, getFriendLinksFn } from "@/server/functions/public";
-import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage } from "@/shared/seo";
+import { buildSeoHead, getPublicSeoContext, resolveDefaultOgImage, truncateSeoText } from "@/shared/seo";
 
 function extractHost(url: string): string {
   try {
@@ -48,12 +48,16 @@ function FriendAvatar({ src, name }: { src: string | null; name: string }) {
 
 export const Route = createFileRoute("/_public/friends")({
   loader: () => getFriendLinksFn(),
-  head: ({ matches }) => {
+  head: ({ loaderData, matches }) => {
     const { siteConfig, siteUrl } = getPublicSeoContext(matches);
+    const count = loaderData?.items.length ?? 0;
     return buildSeoHead({
-      title: `友链 - ${siteConfig.title}`,
-      ogTitle: `友邻名录 - ${siteConfig.title}`,
-      description: `${siteConfig.title} 的友情链接与独立博客邻居名录，欢迎同频站点交换友链。`,
+      title: `友情链接与独立博客友邻名录 - ${siteConfig.title}`,
+      ogTitle: `友情链接与独立博客友邻名录 - ${siteConfig.title}`,
+      description: truncateSeoText(
+        `${siteConfig.title}收录的 ${count} 位独立博客与开发者友邻名录，发现认真维护个人角落的优质技术站点，欢迎同频创作者查看申请格式并交换友链。`,
+        155,
+      ),
       siteName: siteConfig.title,
       siteUrl,
       canonicalPath: "/friends",

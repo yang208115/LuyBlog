@@ -4,10 +4,14 @@ import {
   buildCanonicalUrl,
   buildPersonJsonLd,
   buildSeoHead,
+  buildVerificationMeta,
   buildWebsiteJsonLd,
+  formatSeoTitle,
   getPublicSeoContext,
+  MAX_SEO_TITLE_LENGTH,
   resolveDefaultOgImage,
   toAbsoluteUrl,
+  truncateSeoText,
 } from "./seo";
 import { defaultSiteConfig } from "./siteConfig";
 
@@ -104,5 +108,81 @@ describe("seo helpers", () => {
     ]);
     expect(breadcrumb["@type"]).toBe("BreadcrumbList");
     expect(breadcrumb.itemListElement).toHaveLength(3);
+  });
+
+  it("builds search engine verification meta tags only for non-empty values", () => {
+    expect(buildVerificationMeta(undefined)).toEqual([]);
+    expect(
+      buildVerificationMeta({
+        googleSiteVerification: "",
+        bingSiteVerification: "   ",
+        baiduSiteVerification: "",
+      }),
+    ).toEqual([]);
+    expect(
+      buildVerificationMeta({
+        googleSiteVerification: " google-token ",
+        bingSiteVerification: "",
+        baiduSiteVerification: "baidu-token",
+      }),
+    ).toEqual([
+      { name: "google-site-verification", content: "google-token" },
+      { name: "baidu-site-verification", content: "baidu-token" },
+    ]);
+    expect(
+      buildVerificationMeta({
+        googleSiteVerification: "g1",
+        bingSiteVerification: "b1",
+        baiduSiteVerification: "bd1",
+      }),
+    ).toEqual([
+      { name: "google-site-verification", content: "g1" },
+      { name: "msvalidate.01", content: "b1" },
+      { name: "baidu-site-verification", content: "bd1" },
+    ]);
+  });
+
+  it("normalizes whitespace and truncates SEO descriptions cleanly", () => {
+    expect(truncateSeoText("  hello   world  ")).toBe("hello world");
+    expect(truncateSeoText("1234567890", 5)).toBe("1234…");
+    expect(truncateSeoText("", 155)).toBe("");
+  });
+
+  it("formats SEO document titles within limit while preserving full og:title", () => {
+    expect(formatSeoTitle("短标题", "运阳的小窝")).toBe("短标题 - 运阳的小窝");
+
+    const mediumTitle = "a".repeat(60);
+    expect(formatSeoTitle(mediumTitle, "运阳的小窝")).toBe(mediumTitle);
+
+    const longQwenTitle =
+      "解剖 Qwen4-35B-A3B（55.96B）的权重编辑边界：从 4-Stream / 20.5B PLE、双拒答正交子空间、工具调用逃逸到 Targeted LoRA 全链路实测";
+    const formattedLong = formatSeoTitle(longQwenTitle, "运阳的小窝");
+    expect(formattedLong.length).toBeLessThanOrEqual(MAX_SEO_TITLE_LENGTH);
+    expect(formattedLong.endsWith("…")).toBe(true);
+
+    const head = buildSeoHead({
+      title: formattedLong,
+      ogTitle: longQwenTitle,
+      description: "测试摘要",
+      siteName: "运阳的小窝",
+      siteUrl: "https://blog.lyuy.top",
+      canonicalPath: "/blog/qwen4-35b-a3b-weight-editing-benchmark",
+      type: "article",
+    });
+
+    expect(head.meta).toContainEqual({ title: formattedLong });
+    expect(head.meta).toContainEqual({ property: "og:title", content: longQwenTitle });
+    expect(head.meta).toContainEqual({ name: "twitter:title", content: longQwenTitle });
+
+    const fallbackHead = buildSeoHead({
+      title: `${longQwenTitle} - 运阳的小窝`,
+      ogTitle: longQwenTitle,
+      description: "测试摘要",
+      siteName: "运阳的小窝",
+      siteUrl: "https://blog.lyuy.top",
+      canonicalPath: "/blog/qwen4",
+    });
+    const docTitleMeta = fallbackHead.meta.find((m) => "title" in m);
+    expect(docTitleMeta?.title?.length).toBeLessThanOrEqual(MAX_SEO_TITLE_LENGTH);
   });
 });

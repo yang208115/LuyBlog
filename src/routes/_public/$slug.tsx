@@ -7,6 +7,7 @@ import { formatDateCN } from "@/shared/date";
 import {
   buildBreadcrumbJsonLd,
   buildSeoHead,
+  formatSeoTitle,
   getPublicSeoContext,
   resolveDefaultOgImage,
 } from "@/shared/seo";
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/_public/$slug")({
       return { meta: [{ title: `页面 - ${siteConfig.title}` }] };
     }
     return buildSeoHead({
-      title: `${loaderData.title} - ${siteConfig.title}`,
+      title: formatSeoTitle(loaderData.title, siteConfig.title),
       ogTitle: loaderData.title,
       description: loaderData.summary || siteConfig.bio || loaderData.title,
       siteName: siteConfig.title,
