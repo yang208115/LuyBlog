@@ -16,6 +16,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "运阳的小窝" },
+      { name: "ClaudeBot", content: "noindex, nofollow, noai, noimageai" },
+      { name: "Claude-Web", content: "noindex, nofollow, noai, noimageai" },
+      { name: "Claude-SearchBot", content: "noindex, nofollow, noai, noimageai" },
+      { name: "anthropic-ai", content: "noindex, nofollow, noai, noimageai" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
