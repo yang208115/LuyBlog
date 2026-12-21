@@ -179,13 +179,13 @@ function MomentThumbnail({ src }: { src: string }) {
   if (failed) return null;
 
   return (
-    <div className="mt-3 aspect-[16/9] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)]">
+    <div className="mt-3 w-fit max-w-full overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)]">
       <img
         ref={imgRef}
         src={src}
         alt="瞬间配图"
         onError={() => setFailed(true)}
-        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+        className="block h-auto max-h-56 w-auto max-w-full object-contain"
       />
     </div>
   );

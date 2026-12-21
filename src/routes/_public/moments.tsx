@@ -17,7 +17,17 @@ import {
   truncateSeoText,
 } from "@/shared/seo";
 
-function MomentImageCard({ src, alt, onOpen }: { src: string; alt: string; onOpen: () => void }) {
+function MomentImageCard({
+  src,
+  alt,
+  single = false,
+  onOpen,
+}: {
+  src: string;
+  alt: string;
+  single?: boolean;
+  onOpen: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
@@ -30,10 +40,33 @@ function MomentImageCard({ src, alt, onOpen }: { src: string; alt: string; onOpe
 
   if (failed) {
     return (
-      <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-center text-xs text-[var(--muted)]">
+      <div
+        className={`flex aspect-[4/3] ${single ? "max-w-sm" : ""} flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-center text-xs text-[var(--muted)]`}
+      >
         <ImageOff className="h-5 w-5 opacity-60" />
         <span>图片暂不可用</span>
       </div>
+    );
+  }
+
+  if (single) {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`查看大图：${alt}`}
+        className="group relative block w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] transition-colors hover:border-[var(--border-strong)]"
+      >
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="block h-auto max-h-[32rem] w-auto max-w-full object-contain"
+        />
+      </button>
     );
   }
 
@@ -41,6 +74,7 @@ function MomentImageCard({ src, alt, onOpen }: { src: string; alt: string; onOpe
     <button
       type="button"
       onClick={onOpen}
+      aria-label={`查看大图：${alt}`}
       className="group relative aspect-[4/3] cursor-pointer overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)]"
     >
       <img
@@ -188,18 +222,19 @@ function MomentsPage() {
 
                 {moment.images.length > 0 && (
                   <div
-                    className={`mt-4 grid gap-2.5 ${
+                    className={
                       moment.images.length === 1
-                        ? "max-w-lg grid-cols-1"
-                        : moment.images.length === 2
-                          ? "grid-cols-2"
-                          : "grid-cols-2 sm:grid-cols-3"
-                    }`}
+                        ? "mt-4"
+                        : `mt-4 grid gap-2.5 ${
+                            moment.images.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"
+                          }`
+                    }
                   >
                     {moment.images.map((src, idx) => (
                       <MomentImageCard
                         key={`${moment.id}-${src}`}
                         src={src}
+                        single={moment.images.length === 1}
                         alt={`${bootstrap.siteConfig.authorName}的生活瞬间配图${moment.location ? `（${moment.location}）` : ""} #${idx + 1}`}
                         onOpen={() => {
                           setLightboxImages(moment.images);
